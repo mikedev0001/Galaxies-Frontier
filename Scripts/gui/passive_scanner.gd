@@ -13,14 +13,18 @@ var scan_timer: float = 0.0
 
 
 func _ready() -> void:
-	# DetectionSystem -> ExplorationHUD -> PlayerShip
-	var parent_node: Node = get_parent().get_parent()
+	# Wait until all scene nodes have completed initialization.
+	call_deferred("_initialize_radar")
 
-	if parent_node is Node2D:
-		ship = parent_node as Node2D
-		print("RADAR: Connected to ", ship.name)
+
+func _initialize_radar() -> void:
+	var found_player: Node = get_tree().get_first_node_in_group("player")
+
+	if found_player is Node2D:
+		ship = found_player as Node2D
+		print("RADAR: PlayerShip connected: ", ship.name)
 	else:
-		push_error("RADAR: Could not find PlayerShip.")
+		push_error("RADAR: Could not find PlayerShip in group 'player'.")
 
 
 func _process(delta: float) -> void:

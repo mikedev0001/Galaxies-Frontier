@@ -10,10 +10,11 @@ config_version=5
 
 [application]
 
-config/name="Hell Down"
-run/main_scene="uid://dj7vlwcn5bycf"
+config/name="GALACTIC FRONTIER"
+config/version="0.0.1 - alpha"
+run/main_scene="uid://cikmb30snc5uj"
 config/features=PackedStringArray("4.8", "Forward Plus")
-config/icon="res://icon.svg"
+config/icon="uid://wq7tlekyeglv"
 
 [autoload]
 
@@ -263,4 +264,5 @@ joypads/ignore_joypad_on_unfocused_application=true
 textures/canvas_textures/default_texture_filter=0
 rendering_device/driver.windows="d3d12"
 lights_and_shadows/multi_bounce_occlusion/enabled=true
+viewport/hdr_2d=true
 environment/defaults/default_clear_color=Color(0, 0, 0, 1)

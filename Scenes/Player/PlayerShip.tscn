@@ -244,9 +244,6 @@ layout_mode = 2
 [node name="StatusMessage" type="Label" parent="HUD/FailureOverlay/CenterContainer/GameOverPanel/VBoxContainer" unique_id=908654279]
 layout_mode = 2
 
-[node name="HSeparator" type="HSeparator" parent="HUD/FailureOverlay/CenterContainer/GameOverPanel/VBoxContainer" unique_id=1442949814]
-layout_mode = 2
-
 [node name="RestartButton" type="Button" parent="HUD/FailureOverlay/CenterContainer/GameOverPanel/VBoxContainer" unique_id=1472791510]
 layout_mode = 2
 

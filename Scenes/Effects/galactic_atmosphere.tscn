@@ -1,0 +1,8 @@
+[gd_scene format=3 uid="uid://da1om8rgiv0nr"]
+
+[ext_resource type="Script" uid="uid://bkaruxfli7rcq" path="res://Scripts/Effects/galactic_atmosphere.gd" id="1_uptkd"]
+
+[node name="GalacticAtmosphere" type="Node2D" unique_id=1151260287]
+script = ExtResource("1_uptkd")
+
+[node name="ShaderSurface" type="Sprite2D" parent="." unique_id=535204008]

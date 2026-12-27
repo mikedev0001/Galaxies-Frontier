@@ -1,0 +1,120 @@
+[gd_scene format=3 uid="uid://cikmb30snc5uj"]
+
+[ext_resource type="Script" uid="uid://xpfcyw5layrn" path="res://Scenes/MainMenu/MainMenu.gd" id="1_f3ujo"]
+[ext_resource type="Script" uid="uid://bdtvopj703hlo" path="res://Scenes/MainMenu/MenuSpaceBackground.gd" id="2_f8pvf"]
+[ext_resource type="Script" uid="uid://blwrlt1wb8opo" path="res://Scenes/MainMenu/MenuPatrolDirector.gd" id="3_kwblh"]
+
+[node name="MainMenu" type="Node2D" unique_id=150873542]
+script = ExtResource("1_f3ujo")
+game_scene_path = "uid://dj7vlwcn5bycf"
+
+[node name="SpaceBackground" type="Node2D" parent="." unique_id=382606957]
+z_index = -20
+script = ExtResource("2_f8pvf")
+
+[node name="PatrolDirector" type="Node2D" parent="." unique_id=775559669]
+z_index = -5
+script = ExtResource("3_kwblh")
+
+[node name="MenuUI" type="CanvasLayer" parent="." unique_id=1144504927]
+layer = 10
+
+[node name="Root" type="Control" parent="MenuUI" unique_id=595400780]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+
+[node name="LeftShade" type="ColorRect" parent="MenuUI/Root" unique_id=1843026399]
+layout_mode = 1
+anchors_preset = -1
+anchor_right = 0.49
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+color = Color(0.008, 0.018, 0.031, 0.88)
+
+[node name="LeftMenuArea" type="Control" parent="MenuUI/Root" unique_id=1851249196]
+layout_mode = 1
+anchor_right = 0.49
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 1
+
+[node name="CenterContainer" type="CenterContainer" parent="MenuUI/Root/LeftMenuArea" unique_id=1228627325]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+
+[node name="MenuContent" type="VBoxContainer" parent="MenuUI/Root/LeftMenuArea/CenterContainer" unique_id=1747083791]
+custom_minimum_size = Vector2(430, 570)
+layout_mode = 2
+theme_override_constants/separation = 13
+
+[node name="TopTag" type="Label" parent="MenuUI/Root/LeftMenuArea/CenterContainer/MenuContent" unique_id=1401934763]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.33, 0.87, 0.96, 1)
+theme_override_font_sizes/font_size = 11
+text = "GALACTIC FRONTIER  /  COMMAND INTERFACE"
+
+[node name="GameTitle" type="Label" parent="MenuUI/Root/LeftMenuArea/CenterContainer/MenuContent" unique_id=2144632209]
+custom_minimum_size = Vector2(0, 142)
+layout_mode = 2
+theme_override_colors/font_color = Color(0.88, 0.94, 0.97, 1)
+theme_override_font_sizes/font_size = 56
+text = "GALACTIC
+FRONTIER"
+
+[node name="Subtitle" type="Label" parent="MenuUI/Root/LeftMenuArea/CenterContainer/MenuContent" unique_id=254098278]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.49, 0.63, 0.72, 1)
+theme_override_font_sizes/font_size = 12
+text = "THE HUMAN FRONTIER IS UNDER THREAT"
+
+[node name="Separator" type="HSeparator" parent="MenuUI/Root/LeftMenuArea/CenterContainer/MenuContent" unique_id=8358583]
+custom_minimum_size = Vector2(360, 1)
+layout_mode = 2
+
+[node name="MenuButtons" type="VBoxContainer" parent="MenuUI/Root/LeftMenuArea/CenterContainer/MenuContent" unique_id=405559839]
+layout_mode = 2
+theme_override_constants/separation = 11
+
+[node name="StartGameButton" type="Button" parent="MenuUI/Root/LeftMenuArea/CenterContainer/MenuContent/MenuButtons" unique_id=1362919234]
+layout_mode = 2
+text = "START GAME"
+alignment = 0
+
+[node name="LoadGameButton" type="Button" parent="MenuUI/Root/LeftMenuArea/CenterContainer/MenuContent/MenuButtons" unique_id=1102328839]
+layout_mode = 2
+text = "LOAD GAME"
+alignment = 0
+
+[node name="SettingsButton" type="Button" parent="MenuUI/Root/LeftMenuArea/CenterContainer/MenuContent/MenuButtons" unique_id=1785723306]
+layout_mode = 2
+text = "SETTINGS"
+alignment = 0
+
+[node name="ExitButton" type="Button" parent="MenuUI/Root/LeftMenuArea/CenterContainer/MenuContent/MenuButtons" unique_id=280779370]
+layout_mode = 2
+text = "EXIT"
+alignment = 0
+
+[node name="StatusLabel" type="Label" parent="MenuUI/Root/LeftMenuArea/CenterContainer/MenuContent" unique_id=1024263830]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.39, 0.87, 0.67, 1)
+theme_override_font_sizes/font_size = 10
+text = "FLIGHT SYSTEMS STANDBY"
+
+[node name="VersionLabel" type="Label" parent="MenuUI/Root/LeftMenuArea/CenterContainer/MenuContent" unique_id=886802980]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.29, 0.39, 0.48, 1)
+theme_override_font_sizes/font_size = 9
+text = "GALACTIC FRONTIER  /  ALPHA BUILD"

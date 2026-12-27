@@ -2,8 +2,8 @@
 extends CanvasLayer
 
 # ============================================================
-# GALACTIC FRONTIER - FLIGHT SYSTEM FAILURE
-# Futuristic emergency shutdown and game-over interface.
+# GALACTIC FRONTIER - ADVANCED FLIGHT FAILURE INTERFACE
+# Military spacecraft terminal / emergency recovery screen.
 # ============================================================
 
 @export var player_path: NodePath = NodePath("..")
@@ -18,12 +18,26 @@ extends CanvasLayer
 @export var fade_duration := 3.0
 @export var black_screen_hold := 1.5
 
-@export var warning_reveal_duration := 1.0
-@export var button_reveal_duration := 0.65
+# ============================================================
+# COLOR PALETTE
+# ============================================================
 
-# ------------------------------------------------------------
+const BG := Color("#080E16")
+const PANEL := Color("#101C29")
+const PANEL_LIGHT := Color("#142636")
+const BORDER := Color("#29465B")
+
+const CYAN := Color("#54DFFF")
+const WHITE := Color("#E1EDF5")
+const MUTED := Color("#8094A6")
+
+const RED := Color("#FF776F")
+const AMBER := Color("#F4BD62")
+
+
+# ============================================================
 # EXISTING HUD
-# ------------------------------------------------------------
+# ============================================================
 
 @onready var exploration_hud: Node = $ExplorationHUD
 @onready var ammunition_hud: Node = $AmmunitionHUD
@@ -31,9 +45,10 @@ extends CanvasLayer
 @onready var hull_integrity_hud: Node = $HullIntegrityHUD
 @onready var galaxy_map: Node = $GalaxyMap
 
-# ------------------------------------------------------------
+
+# ============================================================
 # FAILURE INTERFACE
-# ------------------------------------------------------------
+# ============================================================
 
 @onready var failure_overlay: Control = $FailureOverlay
 @onready var fade: ColorRect = $FailureOverlay/Fade
@@ -59,9 +74,24 @@ extends CanvasLayer
 @onready var quit_button: Button = \
 	$FailureOverlay/CenterContainer/GameOverPanel/VBoxContainer/QuitButton
 
-# ------------------------------------------------------------
+
+# ============================================================
+# GENERATED INTERFACE ELEMENTS
+# ============================================================
+
+var separator: HSeparator
+
+var header: HBoxContainer
+var eyebrow: HBoxContainer
+var top_rule: ColorRect
+
+var telemetry: HBoxContainer
+var footer: Label
+
+
+# ============================================================
 # STATE
-# ------------------------------------------------------------
+# ============================================================
 
 var player: Node
 
@@ -73,6 +103,7 @@ var blackout_timer := 0.0
 
 var flicker_active := false
 var blackout_active := false
+
 var ship_destroyed := false
 var sequence_started := false
 
@@ -92,16 +123,18 @@ func _ready() -> void:
 		galaxy_map
 	]
 
+	# Save original visibility.
 	for element in hud_elements:
 		if is_instance_valid(element):
-			original_visibility[element.get_instance_id()] = element.visible
+			original_visibility[element.get_instance_id()] = \
+				_get_element_visibility(element)
 
 	player = get_node_or_null(player_path)
 
-	_setup_failure_interface()
+	_setup_interface()
 
 	if player == null:
-		push_error("HUD FAILURE: PlayerShip not found.")
+		push_error("HUD FAILURE: PlayerShip not found: " + str(player_path))
 		return
 
 	if player.has_signal("health_changed"):
@@ -110,6 +143,7 @@ func _ready() -> void:
 	if player.has_signal("ship_destroyed"):
 		player.ship_destroyed.connect(_on_ship_destroyed)
 
+	# Read current health immediately.
 	var hp = player.get("current_health")
 	var max_hp = player.get("maximum_health")
 
@@ -118,143 +152,587 @@ func _ready() -> void:
 
 
 # ============================================================
-# INTERFACE SETUP
+# VISIBILITY HELPERS
+# Supports CanvasLayer and CanvasItem nodes.
 # ============================================================
 
-func _setup_failure_interface() -> void:
+func _get_element_visibility(element: Node) -> bool:
+	if element is CanvasLayer:
+		return (element as CanvasLayer).visible
+
+	if element is CanvasItem:
+		return (element as CanvasItem).visible
+
+	return true
+
+
+func _set_element_visibility(element: Node, state: bool) -> void:
+	if not is_instance_valid(element):
+		return
+
+	if element is CanvasLayer:
+		(element as CanvasLayer).visible = state
+
+	elif element is CanvasItem:
+		(element as CanvasItem).visible = state
+
+
+# ============================================================
+# MAIN INTERFACE SETUP
+# ============================================================
+
+func _setup_interface() -> void:
+
+	failure_overlay.visible = true
+
 	failure_overlay.set_anchors_and_offsets_preset(
 		Control.PRESET_FULL_RECT
 	)
+
+	failure_overlay.z_index = 100
 	failure_overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
 
+	# Black screen.
 	fade.set_anchors_and_offsets_preset(
 		Control.PRESET_FULL_RECT
 	)
+
 	fade.color = Color.BLACK
 	fade.modulate.a = 0.0
 	fade.visible = false
 	fade.mouse_filter = Control.MOUSE_FILTER_IGNORE
 
+	# Centering.
 	center_container.set_anchors_and_offsets_preset(
 		Control.PRESET_FULL_RECT
 	)
 
 	center_container.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	center_container.z_index = 1
 
-	# Panel dimensions and spacing.
-	game_over_panel.custom_minimum_size = Vector2(560, 400)
-	game_over_panel.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	game_over_panel.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	# Panel.
+	game_over_panel.custom_minimum_size = Vector2(700, 520)
 
-	content.add_theme_constant_override("separation", 22)
+	var panel_style := StyleBoxFlat.new()
+
+	panel_style.bg_color = BG
+	panel_style.border_color = BORDER
+
+	panel_style.set_border_width_all(1)
+	panel_style.set_corner_radius_all(5)
+
+	panel_style.content_margin_left = 34.0
+	panel_style.content_margin_right = 34.0
+	panel_style.content_margin_top = 25.0
+	panel_style.content_margin_bottom = 25.0
+
+	panel_style.shadow_color = Color(0, 0, 0, 0.75)
+	panel_style.shadow_size = 20
+	panel_style.shadow_offset = Vector2(0, 8)
+
+	game_over_panel.add_theme_stylebox_override(
+		"panel",
+		panel_style
+	)
+
+	content.add_theme_constant_override("separation", 12)
 	content.alignment = BoxContainer.ALIGNMENT_CENTER
 
-	# Warning.
-	warning_label.text = "VESSEL LOST"
+	_build_decoration()
+	_style_existing_elements()
+
+	# Button connections.
+	if not restart_button.pressed.is_connected(_on_restart_pressed):
+		restart_button.pressed.connect(_on_restart_pressed)
+
+	if not quit_button.pressed.is_connected(_on_quit_pressed):
+		quit_button.pressed.connect(_on_quit_pressed)
+
+	game_over_panel.visible = false
+
+
+# ============================================================
+# BUILD GENERATED INTERFACE DETAILS
+# ============================================================
+
+func _build_decoration() -> void:
+
+	# --------------------------------------------------------
+	# HEADER
+	# --------------------------------------------------------
+
+	header = HBoxContainer.new()
+
+	header.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+
+	var brand := _make_label(
+		"G A L A C T I C   F R O N T I E R",
+		12,
+		CYAN
+	)
+
+	brand.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+
+	var recorder := _make_label(
+		"FLIGHT RECORDER // 09-A",
+		10,
+		MUTED,
+		HORIZONTAL_ALIGNMENT_RIGHT
+	)
+
+	header.add_child(brand)
+	header.add_child(recorder)
+
+
+	# --------------------------------------------------------
+	# TOP LINE
+	# --------------------------------------------------------
+
+	top_rule = ColorRect.new()
+
+	top_rule.color = BORDER
+	top_rule.custom_minimum_size = Vector2(0, 2)
+
+	top_rule.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	top_rule.mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+
+	# --------------------------------------------------------
+	# EMERGENCY IDENTIFICATION
+	# --------------------------------------------------------
+
+	eyebrow = HBoxContainer.new()
+
+	eyebrow.add_theme_constant_override("separation", 9)
+
+	var warning_light := ColorRect.new()
+
+	warning_light.color = RED
+	warning_light.custom_minimum_size = Vector2(7, 7)
+
+	warning_light.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	warning_light.mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+	var eyebrow_text := _make_label(
+		"EMERGENCY RECOVERY CONSOLE  //  SIGNAL LOST",
+		10,
+		RED
+	)
+
+	eyebrow.add_child(warning_light)
+	eyebrow.add_child(eyebrow_text)
+
+
+	# --------------------------------------------------------
+	# TELEMETRY CARDS
+	# --------------------------------------------------------
+
+	telemetry = HBoxContainer.new()
+
+	telemetry.add_theme_constant_override("separation", 12)
+	telemetry.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+
+	var hull_tile := _create_metric_tile(
+		"01 / HULL INTEGRITY",
+		"0%",
+		"STRUCTURE DESTROYED",
+		RED
+	)
+
+	var engine_tile := _create_metric_tile(
+		"02 / PROPULSION",
+		"OFFLINE",
+		"NO RESPONSE",
+		AMBER
+	)
+
+	var signal_tile := _create_metric_tile(
+		"03 / COMMUNICATION",
+		"LOST",
+		"NO SIGNAL",
+		RED
+	)
+
+	telemetry.add_child(hull_tile)
+	telemetry.add_child(engine_tile)
+	telemetry.add_child(signal_tile)
+
+
+	# --------------------------------------------------------
+	# FOOTER
+	# --------------------------------------------------------
+
+	footer = _make_label(
+		"BLACK BOX SEALED  //  FLIGHT DATA RECOVERY FAILED",
+		9,
+		MUTED,
+		HORIZONTAL_ALIGNMENT_CENTER
+	)
+
+
+	# --------------------------------------------------------
+	# SEPARATOR
+	# Automatically creates one if missing.
+	# --------------------------------------------------------
+
+	var existing_separator := content.get_node_or_null("Separator")
+
+	if existing_separator is HSeparator:
+		separator = existing_separator as HSeparator
+	else:
+		separator = HSeparator.new()
+		separator.name = "GeneratedSeparator"
+		content.add_child(separator)
+
+
+	# --------------------------------------------------------
+	# ADD GENERATED NODES
+	# --------------------------------------------------------
+
+	content.add_child(header)
+	content.add_child(eyebrow)
+	content.add_child(top_rule)
+	content.add_child(telemetry)
+	content.add_child(footer)
+
+
+	# --------------------------------------------------------
+	# ORGANIZE ALL CHILDREN
+	# --------------------------------------------------------
+
+	var desired_order: Array[Node] = [
+		header,
+		eyebrow,
+		top_rule,
+		warning_label,
+		status_label,
+		telemetry,
+		separator,
+		restart_button,
+		quit_button,
+		footer
+	]
+
+	for i in range(desired_order.size()):
+		var child: Node = desired_order[i]
+
+		if is_instance_valid(child) and child.get_parent() == content:
+			content.move_child(child, i)
+
+
+# ============================================================
+# TELEMETRY CARD CREATION
+# ============================================================
+
+func _create_metric_tile(
+	heading: String,
+	value: String,
+	description: String,
+	accent: Color
+) -> PanelContainer:
+
+	var tile := PanelContainer.new()
+
+	tile.custom_minimum_size = Vector2(190, 82)
+	tile.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+
+	var style := StyleBoxFlat.new()
+
+	style.bg_color = PANEL
+	style.border_color = BORDER
+
+	style.set_border_width_all(1)
+	style.set_corner_radius_all(3)
+
+	style.content_margin_left = 11.0
+	style.content_margin_right = 11.0
+	style.content_margin_top = 9.0
+	style.content_margin_bottom = 9.0
+
+	tile.add_theme_stylebox_override("panel", style)
+
+	var row := HBoxContainer.new()
+
+	row.add_theme_constant_override("separation", 10)
+
+	var accent_bar := ColorRect.new()
+
+	accent_bar.color = accent
+	accent_bar.custom_minimum_size = Vector2(3, 45)
+
+	accent_bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	accent_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+	var stack := VBoxContainer.new()
+
+	stack.add_theme_constant_override("separation", 3)
+	stack.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+
+	var heading_label := _make_label(
+		heading,
+		9,
+		MUTED
+	)
+
+	var value_label := _make_label(
+		value,
+		17,
+		accent
+	)
+
+	var description_label := _make_label(
+		description,
+		8,
+		MUTED
+	)
+
+	stack.add_child(heading_label)
+	stack.add_child(value_label)
+	stack.add_child(description_label)
+
+	row.add_child(accent_bar)
+	row.add_child(stack)
+
+	tile.add_child(row)
+
+	return tile
+
+
+# ============================================================
+# LABEL FACTORY
+# ============================================================
+
+func _make_label(
+	text_value: String,
+	font_size: int,
+	font_color: Color,
+	alignment: int = HORIZONTAL_ALIGNMENT_LEFT
+) -> Label:
+
+	var label := Label.new()
+
+	label.text = text_value
+	label.horizontal_alignment = alignment
+
+	label.add_theme_font_size_override(
+		"font_size",
+		font_size
+	)
+
+	label.add_theme_color_override(
+		"font_color",
+		font_color
+	)
+
+	return label
+
+
+# ============================================================
+# STYLE EXISTING INTERFACE ELEMENTS
+# ============================================================
+
+func _style_existing_elements() -> void:
+
+	# Main warning.
+	warning_label.text = "SHIP IS OUT OF CONTROLL"
+
 	warning_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	warning_label.add_theme_font_size_override("font_size", 34)
+
+	warning_label.add_theme_font_size_override(
+		"font_size",
+		29
+	)
+
 	warning_label.add_theme_color_override(
 		"font_color",
-		Color("#FF4655")
+		RED
 	)
 
-	# Status.
+	warning_label.add_theme_color_override(
+		"font_shadow_color",
+		Color(0.55, 0.04, 0.08, 0.45)
+	)
+
+	warning_label.add_theme_constant_override(
+		"shadow_offset_x",
+		0
+	)
+
+	warning_label.add_theme_constant_override(
+		"shadow_offset_y",
+		2
+	)
+
+
+	# Secondary status.
 	status_label.text = \
-        "SHIP IS OUT OF CONTROLL\nALL PRIMARY FLIGHT SYSTEMS OFFLINE"
+        "VESSEL STATUS: LOST    //    ALL PRIMARY SYSTEMS OFFLINE"
 
 	status_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	status_label.add_theme_font_size_override("font_size", 14)
-	status_label.add_theme_color_override(
-		"font_color",
-		Color("#91A5B6")
+
+	status_label.add_theme_font_size_override(
+		"font_size",
+		11
 	)
 
-	# Buttons.
-	restart_button.text = "RESTART MISSION"
-	quit_button.text = "ABANDON MISSION"
+	status_label.add_theme_color_override(
+		"font_color",
+		MUTED
+	)
 
-	restart_button.custom_minimum_size = Vector2(400, 58)
-	quit_button.custom_minimum_size = Vector2(400, 58)
+
+	# Separator styling.
+	var line_style := StyleBoxLine.new()
+
+	line_style.color = BORDER
+	line_style.thickness = 1
+
+	separator.add_theme_stylebox_override(
+		"separator",
+		line_style
+	)
+
+	separator.custom_minimum_size = Vector2(0, 2)
+
+
+	# Restart button.
+	_style_button(
+		restart_button,
+		"REINITIALIZE FLIGHT SYSTEMS",
+		CYAN,
+		Color("#0B202D"),
+		Color("#12394A")
+	)
+
+	# Quit button.
+	_style_button(
+		quit_button,
+		"ABANDON MISSION",
+		RED,
+		Color("#21151B"),
+		Color("#3A2029")
+	)
+
+	restart_button.custom_minimum_size = Vector2(560, 56)
+	quit_button.custom_minimum_size = Vector2(560, 56)
 
 	restart_button.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	quit_button.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 
-	_style_button(
-		restart_button,
-		Color("#54DFFF"),
-		Color("#102B38"),
-		Color("#173D4D")
-	)
-
-	_style_button(
-		quit_button,
-		Color("#FF6570"),
-		Color("#29151B"),
-		Color("#3A1B23")
-	)
-
-	restart_button.pressed.connect(_on_restart_pressed)
-	quit_button.pressed.connect(_on_quit_pressed)
-
-	# Hide the entire interface until the sequence finishes.
-	game_over_panel.visible = false
-
-	warning_label.modulate.a = 0.0
-	status_label.modulate.a = 0.0
-
+	# Initially hide animated elements.
 	restart_button.modulate.a = 0.0
 	quit_button.modulate.a = 0.0
 
 	restart_button.disabled = true
 	quit_button.disabled = true
 
+	warning_label.modulate.a = 0.0
+	status_label.modulate.a = 0.0
+	telemetry.modulate.a = 0.0
+	footer.modulate.a = 0.0
+
 
 # ============================================================
-# CUSTOM BUTTON STYLE
+# FUTURISTIC BUTTON STYLING
 # ============================================================
 
 func _style_button(
 	button: Button,
+	caption: String,
 	accent: Color,
 	normal_color: Color,
 	hover_color: Color
 ) -> void:
 
-	button.add_theme_font_size_override("font_size", 17)
-	button.add_theme_color_override("font_color", accent)
-	button.add_theme_color_override("font_hover_color", Color.WHITE)
-	button.add_theme_color_override("font_pressed_color", accent)
-	button.add_theme_color_override("font_disabled_color", Color("#536779"))
+	button.text = ">   " + caption
 
+	button.alignment = HORIZONTAL_ALIGNMENT_CENTER
+	button.focus_mode = Control.FOCUS_ALL
+
+	button.add_theme_font_size_override(
+		"font_size",
+		15
+	)
+
+	button.add_theme_color_override(
+		"font_color",
+		accent
+	)
+
+	button.add_theme_color_override(
+		"font_hover_color",
+		WHITE
+	)
+
+	button.add_theme_color_override(
+		"font_pressed_color",
+		accent
+	)
+
+	button.add_theme_color_override(
+		"font_disabled_color",
+		MUTED
+	)
+
+
+	# Normal state.
 	var normal := StyleBoxFlat.new()
+
 	normal.bg_color = normal_color
 	normal.border_color = accent
+
 	normal.set_border_width_all(1)
 	normal.set_corner_radius_all(3)
-	normal.content_margin_left = 24
-	normal.content_margin_right = 24
-	normal.content_margin_top = 15
-	normal.content_margin_bottom = 15
 
+	normal.content_margin_left = 20.0
+	normal.content_margin_right = 20.0
+	normal.content_margin_top = 14.0
+	normal.content_margin_bottom = 14.0
+
+
+	# Hover state.
 	var hover := StyleBoxFlat.new()
+
 	hover.bg_color = hover_color
-	hover.border_color = Color.WHITE
+	hover.border_color = WHITE
+
 	hover.set_border_width_all(2)
 	hover.set_corner_radius_all(3)
-	hover.content_margin_left = 24
-	hover.content_margin_right = 24
-	hover.content_margin_top = 15
-	hover.content_margin_bottom = 15
 
+	hover.content_margin_left = 20.0
+	hover.content_margin_right = 20.0
+	hover.content_margin_top = 14.0
+	hover.content_margin_bottom = 14.0
+
+	hover.shadow_color = Color(
+		accent.r,
+		accent.g,
+		accent.b,
+		0.18
+	)
+
+	hover.shadow_size = 7
+
+
+	# Pressed state.
 	var pressed := StyleBoxFlat.new()
-	pressed.bg_color = accent.darkened(0.65)
+
+	pressed.bg_color = accent.darkened(0.75)
 	pressed.border_color = accent
+
 	pressed.set_border_width_all(2)
 	pressed.set_corner_radius_all(3)
 
-	var disabled := normal.duplicate()
-	disabled.bg_color = Color("#090E14")
-	disabled.border_color = Color("#34434E")
+
+	# Disabled state.
+	var disabled := StyleBoxFlat.new()
+
+	disabled.bg_color = Color("#0A1119")
+	disabled.border_color = Color("#263744")
+
+	disabled.set_border_width_all(1)
+	disabled.set_corner_radius_all(3)
+
 
 	button.add_theme_stylebox_override("normal", normal)
 	button.add_theme_stylebox_override("hover", hover)
@@ -264,10 +742,11 @@ func _style_button(
 
 
 # ============================================================
-# DAMAGE AND HUD FAILURE
+# HEALTH AND DAMAGE PROCESSING
 # ============================================================
 
 func _process(delta: float) -> void:
+
 	if ship_destroyed or not flicker_active:
 		return
 
@@ -298,13 +777,20 @@ func _on_health_changed(
 
 	if ratio <= critical_health_ratio:
 		flicker_active = true
+
 	else:
 		flicker_active = false
 		blackout_active = false
+
 		_restore_hud()
 
 
+# ============================================================
+# HUD POWER INSTABILITY
+# ============================================================
+
 func _perform_flicker() -> void:
+
 	if ship_destroyed or not is_instance_valid(player):
 		return
 
@@ -323,12 +809,14 @@ func _perform_flicker() -> void:
 
 	flicker_timer = interval * randf_range(0.65, 1.4)
 
-	# Full blackout at severe damage.
+	# Severe damage can cause a full blackout.
 	if ratio <= severe_health_ratio and randf() < 0.30:
 		_start_blackout()
 		return
 
+	# Randomly interrupt individual systems.
 	var shuffled := hud_elements.duplicate()
+
 	shuffled.shuffle()
 
 	var count := 1
@@ -339,14 +827,14 @@ func _perform_flicker() -> void:
 	for i in range(min(count, shuffled.size())):
 		var element: Node = shuffled[i]
 
-		if is_instance_valid(element):
-			element.visible = false
+		_set_element_visibility(element, false)
 
 	blackout_timer = randf_range(0.08, 0.20)
 	blackout_active = true
 
 
 func _start_blackout() -> void:
+
 	_set_all_hud_visible(false)
 
 	blackout_timer = randf_range(0.2, 0.5)
@@ -354,31 +842,38 @@ func _start_blackout() -> void:
 
 
 func _set_all_hud_visible(state: bool) -> void:
+
 	for element in hud_elements:
-		if is_instance_valid(element):
-			element.visible = state
+		_set_element_visibility(element, state)
 
 
 func _restore_hud() -> void:
+
 	for element in hud_elements:
+
 		if not is_instance_valid(element):
 			continue
 
 		var id := element.get_instance_id()
 
 		if original_visibility.has(id):
-			element.visible = original_visibility[id]
+			_set_element_visibility(
+				element,
+				original_visibility[id]
+			)
 
 
 # ============================================================
-# DESTRUCTION SEQUENCE
+# SHIP DESTRUCTION
 # ============================================================
 
 func _on_ship_destroyed() -> void:
+
 	if ship_destroyed:
 		return
 
 	ship_destroyed = true
+
 	flicker_active = false
 	blackout_active = false
 
@@ -391,8 +886,9 @@ func _on_ship_destroyed() -> void:
 
 
 func _run_destruction_sequence() -> void:
-	# 1. Progressive system shutdown.
-	var shutdown_order := [
+
+	# Progressive system shutdown.
+	var shutdown_order: Array[Node] = [
 		exploration_hud,
 		galaxy_map,
 		ammunition_hud,
@@ -401,21 +897,19 @@ func _run_destruction_sequence() -> void:
 	]
 
 	for element in shutdown_order:
-		if not is_instance_valid(element):
-			continue
 
-		element.visible = false
+		_set_element_visibility(element, false)
 
 		await get_tree().create_timer(
 			shutdown_delay
 		).timeout
 
-	# 2. Complete screen fade.
+
+	# Full-screen fade.
 	fade.visible = true
 	fade.modulate.a = 0.0
 
 	var fade_tween := create_tween()
-	fade_tween.set_pause_mode(Tween.TWEEN_PAUSE_PROCESS)
 
 	fade_tween.tween_property(
 		fade,
@@ -426,29 +920,31 @@ func _run_destruction_sequence() -> void:
 
 	await fade_tween.finished
 
-	# 3. Hold complete darkness.
+
+	# Complete darkness.
 	await get_tree().create_timer(
 		black_screen_hold
 	).timeout
 
-	# 4. Reveal emergency interface.
-	_show_emergency_interface()
+
+	# Reveal the emergency terminal.
+	_reveal_terminal()
 
 
 # ============================================================
-# CINEMATIC GAME OVER REVEAL
+# STAGED TERMINAL REVEAL
 # ============================================================
 
-func _show_emergency_interface() -> void:
+func _reveal_terminal() -> void:
+
 	failure_overlay.mouse_filter = Control.MOUSE_FILTER_STOP
 
 	game_over_panel.visible = true
-
-	# The panel itself starts invisible and fades in.
 	game_over_panel.modulate.a = 0.0
 
+
+	# Panel fades in.
 	var panel_tween := create_tween()
-	panel_tween.set_pause_mode(Tween.TWEEN_PAUSE_PROCESS)
 
 	panel_tween.tween_property(
 		game_over_panel,
@@ -459,78 +955,110 @@ func _show_emergency_interface() -> void:
 
 	await panel_tween.finished
 
-	# Warning appears first.
-	var warning_tween := create_tween()
-	warning_tween.set_pause_mode(Tween.TWEEN_PAUSE_PROCESS)
 
-	warning_tween.tween_property(
+	# Emergency warning.
+	await _fade_control(
 		warning_label,
-		"modulate:a",
-		1.0,
-		warning_reveal_duration
+		0.9
 	)
 
-	await warning_tween.finished
 
-	# Status information follows.
-	var status_tween := create_tween()
-	status_tween.set_pause_mode(Tween.TWEEN_PAUSE_PROCESS)
-
-	status_tween.tween_property(
+	# Ship status.
+	await _fade_control(
 		status_label,
-		"modulate:a",
-		1.0,
+		0.7
+	)
+
+
+	# Telemetry.
+	await _fade_control(
+		telemetry,
 		0.8
 	)
 
-	await status_tween.finished
 
-	# Restart appears first.
-	await get_tree().create_timer(0.4).timeout
+	# Restart button.
+	await get_tree().create_timer(0.35).timeout
 
 	restart_button.disabled = false
 
-	var restart_tween := create_tween()
-	restart_tween.set_pause_mode(Tween.TWEEN_PAUSE_PROCESS)
+	await _reveal_button(restart_button)
 
-	restart_tween.tween_property(
-		restart_button,
-		"modulate:a",
-		1.0,
-		button_reveal_duration
-	)
 
-	await restart_tween.finished
-
-	# Quit appears last.
+	# Quit button.
 	await get_tree().create_timer(0.3).timeout
 
 	quit_button.disabled = false
 
-	var quit_tween := create_tween()
-	quit_tween.set_pause_mode(Tween.TWEEN_PAUSE_PROCESS)
+	await _reveal_button(quit_button)
 
-	quit_tween.tween_property(
-		quit_button,
-		"modulate:a",
-		1.0,
-		button_reveal_duration
+
+	# Footer.
+	await _fade_control(
+		footer,
+		0.5
 	)
-
-	await quit_tween.finished
 
 	restart_button.grab_focus()
 
 
 # ============================================================
-# BUTTON ACTIONS
+# ANIMATION HELPERS
+# ============================================================
+
+func _fade_control(
+	target: Control,
+	duration: float
+) -> void:
+
+	var tween := create_tween()
+
+	tween.tween_property(
+		target,
+		"modulate:a",
+		1.0,
+		duration
+	)
+
+	await tween.finished
+
+
+func _reveal_button(button: Button) -> void:
+
+	button.scale = Vector2(0.97, 0.97)
+
+	var tween := create_tween()
+
+	tween.set_parallel(true)
+
+	tween.tween_property(
+		button,
+		"modulate:a",
+		1.0,
+		0.55
+	)
+
+	tween.tween_property(
+		button,
+		"scale",
+		Vector2.ONE,
+		0.55
+	).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+
+	await tween.finished
+
+
+# ============================================================
+# GAME OVER ACTIONS
 # ============================================================
 
 func _on_restart_pressed() -> void:
+
 	get_tree().paused = false
 	get_tree().reload_current_scene()
 
 
 func _on_quit_pressed() -> void:
+
 	get_tree().paused = false
 	get_tree().quit()
