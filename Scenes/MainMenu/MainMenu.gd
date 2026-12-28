@@ -1,51 +1,120 @@
 extends Node2D
 
-# GALACTIC FRONTIER - cinematic main menu controller.
-# Assign Game Scene in the Inspector. Load Game expects an Autoload called
-# SaveManager (or another node at Save Manager Path) with load_game().
-
-@export_file("*.tscn") var game_scene_path: String = ""
-@export var save_manager_path: NodePath = NodePath("/root/SaveManager")
+@export_file("*.tscn") var game_scene_path: String = "res://Scenes/SaveSelect/SaveSelect.tscn"
+@export_file("*.tscn") var settings_scene_path: String = "res://Scenes/MainMenu/Settings/Settings.tscn"
+@export_file("*.tscn") var info_scene_path: String = "res://Scenes/MainMenu/info/Info.tscn"
 @export var settings_file_path: String = "user://galactic_frontier_menu.cfg"
 
-@onready var menu_root: Control = $MenuUI/Root
-@onready var start_button: Button = $MenuUI/Root/LeftMenuArea/CenterContainer/MenuContent/MenuButtons/StartGameButton
-@onready var load_button: Button = $MenuUI/Root/LeftMenuArea/CenterContainer/MenuContent/MenuButtons/LoadGameButton
-@onready var settings_button: Button = $MenuUI/Root/LeftMenuArea/CenterContainer/MenuContent/MenuButtons/SettingsButton
-@onready var exit_button: Button = $MenuUI/Root/LeftMenuArea/CenterContainer/MenuContent/MenuButtons/ExitButton
-@onready var status_label: Label = $MenuUI/Root/LeftMenuArea/CenterContainer/MenuContent/StatusLabel
+@export_group("Button Sizing")
+@export var button_width: float = 280.0
+@export var primary_button_height: float = 42.0
+@export var secondary_button_height: float = 36.0
+@export var primary_font_size: int = 13
+@export var secondary_font_size: int = 11
 
-var _settings_overlay: Control
-var _master_slider: HSlider
-var _fullscreen_check: CheckBox
+@export_group("Animation Timing")
+@export var fade_in_delay: float = 0.5
+@export var fade_in_duration: float = 1.5
+@export var scene_fade_out_duration: float = 0.45
+@export var blink_duration: float = 1.4
+@export var content_fade_out_duration: float = 0.45
+@export var content_fade_in_duration: float = 0.75
+
+@onready var menu_content: VBoxContainer = $MenuUI/Root/MenuArea/CenterContainer/MenuContent
+@onready var menu_buttons: VBoxContainer = $MenuUI/Root/MenuArea/CenterContainer/MenuContent/MenuButtons
+@onready var press_any_key_label: Label = $MenuUI/Root/MenuArea/CenterContainer/MenuContent/PressAnyKeyLabel
+
+@onready var start_button: Button = $MenuUI/Root/MenuArea/CenterContainer/MenuContent/MenuButtons/StartGameButton
+@onready var settings_button: Button = $MenuUI/Root/MenuArea/CenterContainer/MenuContent/MenuButtons/SettingsButton
+@onready var info_button: Button = $MenuUI/Root/MenuArea/CenterContainer/MenuContent/MenuButtons/InfoButton
+@onready var exit_button: Button = $MenuUI/Root/MenuArea/CenterContainer/MenuContent/MenuButtons/ExitButton
+
+static var _has_unlocked_once: bool = false
+
 var _settings := ConfigFile.new()
 var _master_volume: float = 0.85
 var _fullscreen: bool = false
-
+var _menu_unlocked: bool = false
+var _is_changing_scene: bool = false
+var _blink_tween: Tween
 
 func _ready() -> void:
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	_load_settings()
 	_style_menu_buttons()
 	start_button.pressed.connect(_on_start_pressed)
-	load_button.pressed.connect(_on_load_pressed)
-	settings_button.pressed.connect(_open_settings)
+	settings_button.pressed.connect(_on_settings_pressed)
+	info_button.pressed.connect(_on_info_pressed)
 	exit_button.pressed.connect(_on_exit_pressed)
-	_set_status("FLIGHT SYSTEMS STANDBY")
+	
+	if _has_unlocked_once:
+		_menu_unlocked = true
+		press_any_key_label.visible = false
+		menu_buttons.visible = true
+	else:
+		menu_buttons.visible = false
+		press_any_key_label.visible = true
+		_start_blink_animation()
+		
+	_play_scene_fade_in()
 
+func _play_scene_fade_in() -> void:
+	var fade_layer := CanvasLayer.new()
+	fade_layer.layer = 100
+	add_child(fade_layer)
+	
+	var black_rect := ColorRect.new()
+	black_rect.color = Color.BLACK
+	black_rect.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	black_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	fade_layer.add_child(black_rect)
+	
+	var fade_tween := create_tween()
+	fade_tween.tween_interval(fade_in_delay)
+	fade_tween.tween_property(black_rect, "color:a", 0.0, fade_in_duration).set_trans(Tween.TRANS_SINE)
+	fade_tween.tween_callback(fade_layer.queue_free)
+
+func _input(event: InputEvent) -> void:
+	if _menu_unlocked or _is_changing_scene:
+		return
+	
+	if (event is InputEventKey and event.pressed and not event.echo) or \
+	   (event is InputEventMouseButton and event.pressed) or \
+	   (event is InputEventJoypadButton and event.pressed):
+		_unlock_menu()
+
+func _unlock_menu() -> void:
+	_menu_unlocked = true
+	_has_unlocked_once = true
+	if is_instance_valid(_blink_tween):
+		_blink_tween.kill()
+		
+	var transition_tween := create_tween()
+	transition_tween.tween_property(menu_content, "modulate:a", 0.0, content_fade_out_duration).set_trans(Tween.TRANS_SINE)
+	transition_tween.tween_callback(func():
+		press_any_key_label.visible = false
+		menu_buttons.visible = true
+	)
+	transition_tween.tween_interval(0.1)
+	transition_tween.tween_property(menu_content, "modulate:a", 1.0, content_fade_in_duration).set_trans(Tween.TRANS_SINE)
+
+func _start_blink_animation() -> void:
+	_blink_tween = create_tween().set_loops()
+	_blink_tween.tween_property(press_any_key_label, "modulate:a", 0.2, blink_duration).set_trans(Tween.TRANS_SINE)
+	_blink_tween.tween_property(press_any_key_label, "modulate:a", 1.0, blink_duration).set_trans(Tween.TRANS_SINE)
 
 func _style_menu_buttons() -> void:
 	_style_button(start_button, true)
-	_style_button(load_button, false)
 	_style_button(settings_button, false)
+	_style_button(info_button, false)
 	_style_button(exit_button, false)
 
-
 func _style_button(button: Button, primary: bool) -> void:
-	button.custom_minimum_size = Vector2(360.0, 54.0 if primary else 48.0)
+	var btn_height := primary_button_height if primary else secondary_button_height
+	button.custom_minimum_size = Vector2(button_width, btn_height)
 	button.size_flags_horizontal = Control.SIZE_FILL
 	button.focus_mode = Control.FOCUS_ALL
-	button.add_theme_font_size_override("font_size", 15 if primary else 13)
+	button.add_theme_font_size_override("font_size", primary_font_size if primary else secondary_font_size)
 	button.add_theme_color_override("font_color", Color("#06121A") if primary else Color("#D7E7EF"))
 	button.add_theme_color_override("font_hover_color", Color("#06121A") if primary else Color("#65E3FA"))
 	button.add_theme_color_override("font_pressed_color", Color("#06121A"))
@@ -57,10 +126,10 @@ func _style_button(button: Button, primary: bool) -> void:
 	var focus := StyleBoxFlat.new()
 	for style in [normal, hover, pressed, focus]:
 		style.set_corner_radius_all(3)
-		style.set_content_margin(SIDE_LEFT, 22.0)
-		style.set_content_margin(SIDE_RIGHT, 18.0)
-		style.set_content_margin(SIDE_TOP, 10.0)
-		style.set_content_margin(SIDE_BOTTOM, 10.0)
+		style.set_content_margin(SIDE_LEFT, 16.0)
+		style.set_content_margin(SIDE_RIGHT, 14.0)
+		style.set_content_margin(SIDE_TOP, 6.0)
+		style.set_content_margin(SIDE_BOTTOM, 6.0)
 
 	if primary:
 		normal.bg_color = Color("#54DFFF")
@@ -94,54 +163,47 @@ func _style_button(button: Button, primary: bool) -> void:
 	button.add_theme_stylebox_override("pressed", pressed)
 	button.add_theme_stylebox_override("focus", focus)
 
-
 func _on_start_pressed() -> void:
-	_start_game(false)
+	_change_scene(game_scene_path, "GAME SCENE")
 
+func _on_settings_pressed() -> void:
+	_change_scene(settings_scene_path, "SETTINGS SCENE")
 
-func _on_load_pressed() -> void:
-	var save_manager := get_node_or_null(save_manager_path)
-	if save_manager == null:
-		_set_status("LOAD SYSTEM NOT CONNECTED")
-		push_warning("MAIN MENU: No SaveManager found. Add an Autoload named SaveManager with a load_game() method, then set Save Manager Path if needed.")
+func _on_info_pressed() -> void:
+	_change_scene(info_scene_path, "INFO SCENE")
+
+func _change_scene(scene_path: String, scene_label: String) -> void:
+	if _is_changing_scene:
 		return
-	if not save_manager.has_method("load_game"):
-		_set_status("SAVE MANAGER HAS NO load_game()")
-		push_warning("MAIN MENU: The configured SaveManager does not have load_game().")
+	if scene_path.strip_edges().is_empty():
+		push_warning("MAIN MENU: Assign the " + scene_label + " .tscn on the MainMenu root.")
 		return
-
-	var load_result: Variant = save_manager.call("load_game")
-	if load_result is bool and not load_result:
-		_set_status("NO VALID SAVE FOUND")
-		return
-	_start_game(true)
-
-
-func _start_game(is_loading: bool) -> void:
-	if game_scene_path.strip_edges().is_empty():
-		_set_status("ASSIGN GAME SCENE IN INSPECTOR")
-		push_warning("MAIN MENU: Assign the gameplay .tscn to Game Scene on the MainMenu root.")
-		return
-	if not ResourceLoader.exists(game_scene_path):
-		_set_status("GAME SCENE PATH NOT FOUND")
-		push_error("MAIN MENU: Game scene does not exist: " + game_scene_path)
+	if not ResourceLoader.exists(scene_path):
+		push_error("MAIN MENU: Scene does not exist: " + scene_path)
 		return
 
-	_set_status("LOADING CAMPAIGN..." if is_loading else "INITIALIZING FLIGHT SYSTEMS...")
-	var error := get_tree().change_scene_to_file(game_scene_path)
-	if error != OK:
-		_set_status("FAILED TO LOAD GAME SCENE")
-		push_error("MAIN MENU: change_scene_to_file failed with error code %d" % error)
-
+	_is_changing_scene = true
+	var fade_layer := CanvasLayer.new()
+	fade_layer.layer = 100
+	add_child(fade_layer)
+	
+	var black_rect := ColorRect.new()
+	black_rect.color = Color(0, 0, 0, 0)
+	black_rect.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	fade_layer.add_child(black_rect)
+	
+	var tween := create_tween()
+	tween.tween_property(black_rect, "color:a", 1.0, scene_fade_out_duration).set_trans(Tween.TRANS_SINE)
+	tween.tween_callback(func():
+		var error := get_tree().change_scene_to_file(scene_path)
+		if error != OK:
+			_is_changing_scene = false
+			fade_layer.queue_free()
+			push_error("MAIN MENU: change_scene_to_file failed with error code %d" % error)
+	)
 
 func _on_exit_pressed() -> void:
 	get_tree().quit()
-
-
-func _set_status(message: String) -> void:
-	if is_instance_valid(status_label):
-		status_label.text = message
-
 
 func _load_settings() -> void:
 	var error := _settings.load(settings_file_path)
@@ -159,119 +221,3 @@ func _load_settings() -> void:
 
 	var mode := DisplayServer.WINDOW_MODE_FULLSCREEN if _fullscreen else DisplayServer.WINDOW_MODE_WINDOWED
 	DisplayServer.window_set_mode(mode)
-
-
-func _save_settings() -> void:
-	_settings.set_value("audio", "master_volume", _master_volume)
-	_settings.set_value("display", "fullscreen", _fullscreen)
-	var error := _settings.save(settings_file_path)
-	if error != OK:
-		push_warning("MAIN MENU: Could not save menu settings. Error code: %d" % error)
-
-
-func _open_settings() -> void:
-	if is_instance_valid(_settings_overlay):
-		_settings_overlay.queue_free()
-	_settings_overlay = _build_settings_overlay()
-	menu_root.add_child(_settings_overlay)
-
-
-func _build_settings_overlay() -> Control:
-	var overlay := Control.new()
-	overlay.name = "SettingsOverlay"
-	overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	overlay.mouse_filter = Control.MOUSE_FILTER_STOP
-
-	var dim := ColorRect.new()
-	dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	dim.color = Color(0.0, 0.015, 0.03, 0.84)
-	dim.mouse_filter = Control.MOUSE_FILTER_STOP
-	overlay.add_child(dim)
-
-	var center := CenterContainer.new()
-	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	overlay.add_child(center)
-
-	var panel := PanelContainer.new()
-	panel.custom_minimum_size = Vector2(470.0, 360.0)
-	var panel_style := StyleBoxFlat.new()
-	panel_style.bg_color = Color("#09131E")
-	panel_style.border_color = Color("#31566C")
-	panel_style.set_border_width_all(1)
-	panel_style.set_corner_radius_all(4)
-	panel_style.set_content_margin_all(26.0)
-	panel.add_theme_stylebox_override("panel", panel_style)
-	center.add_child(panel)
-
-	var content := VBoxContainer.new()
-	content.add_theme_constant_override("separation", 18)
-	panel.add_child(content)
-
-	var heading := Label.new()
-	heading.text = "SYSTEM SETTINGS"
-	heading.add_theme_font_size_override("font_size", 23)
-	heading.add_theme_color_override("font_color", Color("#E1EDF5"))
-	content.add_child(heading)
-
-	var subtitle := Label.new()
-	subtitle.text = "AUDIO / DISPLAY CONFIGURATION"
-	subtitle.add_theme_font_size_override("font_size", 10)
-	subtitle.add_theme_color_override("font_color", Color("#54DFFF"))
-	content.add_child(subtitle)
-
-	var volume_label := Label.new()
-	volume_label.text = "MASTER VOLUME"
-	volume_label.add_theme_font_size_override("font_size", 12)
-	volume_label.add_theme_color_override("font_color", Color("#AFC3D0"))
-	content.add_child(volume_label)
-
-	_master_slider = HSlider.new()
-	_master_slider.min_value = 0.0
-	_master_slider.max_value = 1.0
-	_master_slider.step = 0.01
-	_master_slider.value = _master_volume
-	_master_slider.custom_minimum_size = Vector2(0.0, 26.0)
-	_master_slider.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_master_slider.value_changed.connect(_on_master_volume_changed)
-	content.add_child(_master_slider)
-
-	_fullscreen_check = CheckBox.new()
-	_fullscreen_check.text = "FULLSCREEN"
-	_fullscreen_check.button_pressed = _fullscreen
-	_fullscreen_check.add_theme_color_override("font_color", Color("#D7E7EF"))
-	_fullscreen_check.toggled.connect(_on_fullscreen_toggled)
-	content.add_child(_fullscreen_check)
-
-	var spacer := Control.new()
-	spacer.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	content.add_child(spacer)
-
-	var back_button := Button.new()
-	back_button.text = "BACK TO MENU"
-	back_button.custom_minimum_size = Vector2(0.0, 44.0)
-	back_button.pressed.connect(_close_settings)
-	content.add_child(back_button)
-	_style_button(back_button, false)
-
-	return overlay
-
-
-func _on_master_volume_changed(value: float) -> void:
-	_master_volume = clampf(value, 0.0, 1.0)
-	var master_bus := AudioServer.get_bus_index("Master")
-	if master_bus >= 0:
-		AudioServer.set_bus_volume_linear(master_bus, _master_volume)
-	_save_settings()
-
-
-func _on_fullscreen_toggled(enabled: bool) -> void:
-	_fullscreen = enabled
-	var mode := DisplayServer.WINDOW_MODE_FULLSCREEN if enabled else DisplayServer.WINDOW_MODE_WINDOWED
-	DisplayServer.window_set_mode(mode)
-	_save_settings()
-
-
-func _close_settings() -> void:
-	if is_instance_valid(_settings_overlay):
-		_settings_overlay.queue_free()
-	_settings_overlay = null

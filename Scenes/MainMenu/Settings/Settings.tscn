@@ -1,0 +1,52 @@
+[gd_scene format=3 uid="uid://bx3xqopjcn5wm"]
+
+[ext_resource type="Script" uid="uid://r1x05dwygvu2" path="res://Scenes/MainMenu/Settings/settings.gd" id="1_243np"]
+
+[node name="Settings" type="Control" unique_id=1680160316]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+script = ExtResource("1_243np")
+
+[node name="Background" type="ColorRect" parent="." unique_id=360553657]
+layout_mode = 0
+offset_right = 40.0
+offset_bottom = 40.0
+color = Color(0, 0, 0, 1)
+
+[node name="CenterContainer" type="CenterContainer" parent="." unique_id=566525819]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+
+[node name="Content" type="VBoxContainer" parent="CenterContainer" unique_id=1625263487]
+custom_minimum_size = Vector2(400, 0)
+layout_mode = 2
+
+[node name="TitleLabel" type="Label" parent="CenterContainer/Content" unique_id=154866623]
+layout_mode = 2
+text = "SYSTEM SETTINGS"
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="VolumeLabel" type="Label" parent="CenterContainer/Content" unique_id=1001841681]
+layout_mode = 2
+size_flags_horizontal = 4
+
+[node name="MasterSlider" type="HSlider" parent="CenterContainer/Content" unique_id=932066872]
+layout_mode = 2
+
+[node name="FullscreenCheck" type="CheckBox" parent="CenterContainer/Content" unique_id=1844134212]
+layout_mode = 2
+size_flags_horizontal = 0
+text = "FULLSCREEN MODE"
+
+[node name="BackButton" type="Button" parent="CenterContainer/Content" unique_id=1318258625]
+layout_mode = 2
+text = "BACK TO MENU"

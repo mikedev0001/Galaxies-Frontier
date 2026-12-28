@@ -12,7 +12,7 @@ config_version=5
 
 config/name="GALACTIC FRONTIER"
 config/version="0.0.1 - alpha"
-run/main_scene="uid://cikmb30snc5uj"
+run/main_scene="uid://cuvbebwwb7bar"
 config/features=PackedStringArray("4.8", "Forward Plus")
 config/icon="uid://wq7tlekyeglv"
 
