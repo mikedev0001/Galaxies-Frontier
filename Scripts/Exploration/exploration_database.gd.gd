@@ -16,6 +16,13 @@ var next_waypoint_number: int = 1
 func _ready() -> void:
 	load_discoveries()
 
+func reset_for_new_game() -> void:
+	discovered_planets.clear()
+	waypoints.clear()
+	next_waypoint_number = 1
+	discoveries_changed.emit()
+	waypoints_changed.emit()
+
 
 # =========================================================
 # PLANET DISCOVERY

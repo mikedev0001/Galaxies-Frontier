@@ -9,6 +9,12 @@ signal rockets_changed(new_amount: int)
 signal repair_kits_changed(new_amount: int)
 signal inventory_changed
 
+const DEFAULT_CREDITS: int = 10000
+const DEFAULT_AMMUNITION: int = 300
+const DEFAULT_MAXIMUM_AMMUNITION: int = 500
+const DEFAULT_ROCKETS: int = 0
+const DEFAULT_MAXIMUM_ROCKETS: int = 30
+
 
 # ==========================================
 # MARKET PRICES
@@ -23,13 +29,13 @@ const ROCKETS_PER_PACK: int = 5
 # PLAYER RESOURCES
 # ==========================================
 
-var credits: int = 10000
+var credits: int = DEFAULT_CREDITS
 
-var ammunition: int = 300
-var maximum_ammunition: int = 500
+var ammunition: int = DEFAULT_AMMUNITION
+var maximum_ammunition: int = DEFAULT_MAXIMUM_AMMUNITION
 
-var rockets: int = 0
-var maximum_rockets: int = 30
+var rockets: int = DEFAULT_ROCKETS
+var maximum_rockets: int = DEFAULT_MAXIMUM_ROCKETS
 
 var repair_kits: int = 0
 
@@ -40,6 +46,22 @@ var repair_kits: int = 0
 
 var purchased_powerups: Array[String] = []
 var unlocked_upgrades: Array[String] = []
+
+func reset_for_new_game() -> void:
+	credits = DEFAULT_CREDITS
+	ammunition = DEFAULT_AMMUNITION
+	maximum_ammunition = DEFAULT_MAXIMUM_AMMUNITION
+	rockets = DEFAULT_ROCKETS
+	maximum_rockets = DEFAULT_MAXIMUM_ROCKETS
+	repair_kits = 0
+	purchased_powerups.clear()
+	unlocked_upgrades.clear()
+
+	credits_changed.emit(credits)
+	ammunition_changed.emit(ammunition)
+	rockets_changed.emit(rockets)
+	repair_kits_changed.emit(repair_kits)
+	inventory_changed.emit()
 
 
 # ==========================================

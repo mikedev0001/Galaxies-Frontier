@@ -11,6 +11,7 @@
 [ext_resource type="PackedScene" uid="uid://ddb2vidl22uyq" path="res://Scenes/Player/PlayerShip.tscn" id="9_mgbk1"]
 [ext_resource type="Script" uid="uid://b48h5w0wls7vb" path="res://Scripts/Enemies/Forms/crimson_squadron_spawner.gd" id="10_mgbk1"]
 [ext_resource type="PackedScene" uid="uid://da1om8rgiv0nr" path="res://Scenes/Effects/galactic_atmosphere.tscn" id="11_44gkc"]
+[ext_resource type="Script" uid="uid://difyoko8euj4m" path="res://Scripts/Save/save_game_manager.gd" id="12_save"]
 
 [node name="WorldEnvironment2D" type="Node2D" unique_id=767172331]
 
@@ -49,7 +50,7 @@ max_asteroids_per_chunk = 6
 [node name="PlayerShip" parent="." unique_id=1281331795 instance=ExtResource("9_mgbk1")]
 
 [node name="Planet" parent="." unique_id=1129270450 instance=ExtResource("9_ekhxt")]
-position = Vector2(12661, -4486)
+position = Vector2(124, -2721)
 
 [node name="CrimsonSquadronSpawner" type="Node2D" parent="." unique_id=1063941490]
 script = ExtResource("10_mgbk1")
@@ -58,3 +59,6 @@ player_path = NodePath("../PlayerShip")
 
 [node name="CrimsonSquadron" parent="." unique_id=608073978 instance=ExtResource("9_44gkc")]
 position = Vector2(679, 168)
+
+[node name="SaveGameManager" type="Node" parent="." unique_id=1433713037]
+script = ExtResource("12_save")

@@ -1,5 +1,7 @@
 extends Control
 
+const SAVE_GAME_MANAGER = preload("res://Scripts/Save/save_game_manager.gd")
+
 @export_file("*.tscn") var gameplay_scene: String = "res://Scenes/World/node_2d.tscn"
 @export_file("*.tscn") var main_menu_scene: String = "res://Scenes/MainMenu/MainMenu.tscn"
 @export var fade_duration: float = 0.45
@@ -22,6 +24,7 @@ extends Control
 ]
 
 var _is_transitioning: bool = false
+var _selection_mode: String = "start"
 
 const CRT_SHADER := """
 shader_type canvas_item;
@@ -66,6 +69,15 @@ func _ready() -> void:
 	TranslationServer.set_locale("en")
 	layout_direction = Control.LAYOUT_DIRECTION_LTR
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	_selection_mode = "load" if str(
+		get_tree().root.get_meta(
+			"save_select_mode",
+			SettingsManager.get_meta("save_select_mode", "start")
+		)
+	) == "load" else "start"
+	get_tree().root.remove_meta("save_select_mode")
+	if SettingsManager.has_meta("save_select_mode"):
+		SettingsManager.remove_meta("save_select_mode")
 	
 	_setup_background_and_crt()
 	_style_header()
@@ -119,7 +131,7 @@ func _setup_background_and_crt() -> void:
 func _style_header() -> void:
 	content.add_theme_constant_override("separation", 18)
 	if is_instance_valid(title_label):
-		title_label.text = "SELECT SAVE PROFILE"
+		title_label.text = "SELECT SAVED GAME" if _selection_mode == "load" else "SELECT SAVE PROFILE"
 		title_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		title_label.add_theme_font_size_override("font_size", 24)
 		title_label.add_theme_color_override("font_color", Color("#FFFFFF"))
@@ -146,16 +158,41 @@ func _refresh_slots_ui() -> void:
 		var slot_btn: Button = row.get_child(0)
 		var del_btn: Button = row.get_child(1)
 		
-		var save_path := "user://save_slot_%d.cfg" % (i + 1)
-		var has_data := FileAccess.file_exists(save_path)
-		
-		slot_btn.text = "SLOT 0%d  //  CONTINUE MISSION" % (i + 1) if has_data else "SLOT 0%d  //  [ NEW GAME ]" % (i + 1)
-		del_btn.visible = has_data
-		
+		var summary: Dictionary = SAVE_GAME_MANAGER.get_slot_summary(i + 1)
+		var save_exists: bool = bool(summary.get("exists", false))
+		var has_data: bool = bool(summary.get("valid", false))
+
+		slot_btn.disabled = (_selection_mode == "load" and not has_data) or (save_exists and not has_data)
+		del_btn.visible = save_exists
+
 		if has_data:
+			var saved_at: String = String(summary.get("saved_at", ""))
+			if saved_at.length() > 16:
+				saved_at = saved_at.substr(0, 16).replace("T", " ")
+			slot_btn.text = "SLOT %02d  //  %s  //  %d CR" % [
+				i + 1,
+				saved_at,
+				int(summary.get("credits", 0))
+			]
+			slot_btn.tooltip_text = "Last saved: %s\nCredits: %d" % [
+				String(summary.get("saved_at", "")),
+				int(summary.get("credits", 0))
+			]
 			slot_btn.custom_minimum_size.x = full_slot_width - delete_btn_width - row_separation
 			slot_btn.add_theme_color_override("font_color", Color("#FFFFFF"))
+		elif save_exists:
+			slot_btn.text = "SLOT %02d  //  INVALID SAVE" % (i + 1)
+			slot_btn.tooltip_text = "This save is invalid or from an unsupported version. Delete it to reuse the slot."
+			slot_btn.custom_minimum_size.x = full_slot_width - delete_btn_width - row_separation
+			slot_btn.add_theme_color_override("font_color", Color("#F87171"))
+		elif _selection_mode == "load":
+			slot_btn.text = "SLOT %02d  //  EMPTY" % (i + 1)
+			slot_btn.tooltip_text = ""
+			slot_btn.custom_minimum_size.x = full_slot_width
+			slot_btn.add_theme_color_override("font_color", Color("#64748B"))
 		else:
+			slot_btn.text = "SLOT %02d  //  [ NEW GAME ]" % (i + 1)
+			slot_btn.tooltip_text = ""
 			slot_btn.custom_minimum_size.x = full_slot_width
 			slot_btn.add_theme_color_override("font_color", Color("#94A3B8"))
 
@@ -165,16 +202,30 @@ func _on_slot_selected(index: int) -> void:
 	if gameplay_scene.is_empty():
 		push_warning("SAVE SELECT: Assign Gameplay .tscn in Inspector!")
 		return
-	
-	if Engine.has_singleton("SettingsManager") or get_node_or_null("/root/SettingsManager") != null:
-		SettingsManager.set_meta("active_save_slot", index + 1)
+
+	var summary: Dictionary = SAVE_GAME_MANAGER.get_slot_summary(index + 1)
+	var has_data: bool = bool(summary.get("valid", false))
+	var save_exists: bool = bool(summary.get("exists", false))
+	if (_selection_mode == "load" and not has_data) or (save_exists and not has_data):
+		return
+
+	get_tree().root.set_meta("active_save_slot", index + 1)
+	SettingsManager.set_meta("active_save_slot", index + 1)
 		
 	_change_scene_smooth(gameplay_scene)
 
 func _on_delete_pressed(index: int) -> void:
 	var save_path := "user://save_slot_%d.cfg" % (index + 1)
 	if FileAccess.file_exists(save_path):
-		DirAccess.remove_absolute(save_path)
+		var error: Error = DirAccess.remove_absolute(ProjectSettings.globalize_path(save_path))
+		if error != OK:
+			push_error("SAVE SELECT: Could not delete slot %02d (error %d)." % [index + 1, error])
+		elif (
+			int(SettingsManager.get_meta("active_save_slot", 0)) == index + 1
+			or int(get_tree().root.get_meta("active_save_slot", 0)) == index + 1
+		):
+			SettingsManager.remove_meta("active_save_slot")
+			get_tree().root.remove_meta("active_save_slot")
 	_refresh_slots_ui()
 
 func _on_back_pressed() -> void:

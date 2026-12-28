@@ -1,6 +1,9 @@
 extends Node2D
 
+const SAVE_GAME_MANAGER = preload("res://Scripts/Save/save_game_manager.gd")
+
 @export_file("*.tscn") var game_scene_path: String = "res://Scenes/SaveSelect/SaveSelect.tscn"
+@export_file("*.tscn") var new_game_scene_path: String = "res://Scenes/World/node_2d.tscn"
 @export_file("*.tscn") var settings_scene_path: String = "res://Scenes/MainMenu/Settings/Settings.tscn"
 @export_file("*.tscn") var info_scene_path: String = "res://Scenes/MainMenu/info/Info.tscn"
 
@@ -11,6 +14,9 @@ extends Node2D
 @export var secondary_button_height: float = 40.0
 @export var primary_font_size: int = 15
 @export var secondary_font_size: int = 13
+
+const PASSING_BUTTON_SFX: AudioStream = preload("res://SFX/PassingButton.mp3")
+const PRESSING_BUTTON_SFX: AudioStream = preload("res://SFX/PressingButton.mp3")
 
 @export_group("Animation Timing")
 @export var fade_in_delay: float = 0.4
@@ -27,6 +33,7 @@ extends Node2D
 @onready var version_label: Label = $MenuUI/Root/MenuArea/CenterContainer/MenuContent/VersionLabel
 
 @onready var start_button: Button = $MenuUI/Root/MenuArea/CenterContainer/MenuContent/MenuButtons/StartGameButton
+@onready var load_button: Button = $MenuUI/Root/MenuArea/CenterContainer/MenuContent/MenuButtons/LoadGameButton
 @onready var settings_button: Button = $MenuUI/Root/MenuArea/CenterContainer/MenuContent/MenuButtons/SettingsButton
 @onready var info_button: Button = $MenuUI/Root/MenuArea/CenterContainer/MenuContent/MenuButtons/InfoButton
 @onready var exit_button: Button = $MenuUI/Root/MenuArea/CenterContainer/MenuContent/MenuButtons/ExitButton
@@ -36,6 +43,7 @@ static var _has_unlocked_once: bool = false
 var _menu_unlocked: bool = false
 var _is_changing_scene: bool = false
 var _blink_tween: Tween
+var _hover_sfx_player: AudioStreamPlayer
 
 const CRT_SHADER := """
 shader_type canvas_item;
@@ -84,9 +92,15 @@ func _ready() -> void:
 	_style_menu_buttons()
 	
 	start_button.pressed.connect(_on_start_pressed)
+	load_button.pressed.connect(_on_load_pressed)
 	settings_button.pressed.connect(_on_settings_pressed)
 	info_button.pressed.connect(_on_info_pressed)
 	exit_button.pressed.connect(_on_exit_pressed)
+	_hover_sfx_player = AudioStreamPlayer.new()
+	_hover_sfx_player.stream = PASSING_BUTTON_SFX
+	add_child(_hover_sfx_player)
+	for button: Button in [start_button, load_button, settings_button, info_button, exit_button]:
+		button.mouse_entered.connect(_play_button_hover_sfx)
 	
 	if _has_unlocked_once:
 		_menu_unlocked = true
@@ -193,7 +207,7 @@ func _unlock_menu() -> void:
 	if is_instance_valid(_blink_tween):
 		_blink_tween.kill()
 
-	var buttons := [start_button, settings_button, info_button, exit_button]
+	var buttons := [start_button, load_button, settings_button, info_button, exit_button]
 	for btn in buttons:
 		btn.modulate.a = 0.0
 	if is_instance_valid(version_label):
@@ -223,6 +237,7 @@ func _start_blink_animation() -> void:
 func _style_menu_buttons() -> void:
 	menu_buttons.add_theme_constant_override("separation", 8)
 	_style_button(start_button, true)
+	_style_button(load_button, false)
 	_style_button(settings_button, false)
 	_style_button(info_button, false)
 	_style_button(exit_button, false)
@@ -263,7 +278,38 @@ func _style_button(button: Button, primary: bool) -> void:
 	button.add_theme_stylebox_override("focus", hover)
 
 func _on_start_pressed() -> void:
-	_change_scene(game_scene_path, "GAME SCENE")
+	_play_button_press_sfx()
+
+	var free_slot: int = SAVE_GAME_MANAGER.get_first_empty_slot()
+	if free_slot == 0:
+		get_tree().root.set_meta("save_select_mode", "start")
+		SettingsManager.set_meta("save_select_mode", "start")
+		_change_scene(game_scene_path, "SAVE PROFILE")
+		return
+
+	get_tree().root.set_meta("active_save_slot", free_slot)
+	SettingsManager.set_meta("active_save_slot", free_slot)
+	get_tree().root.remove_meta("save_select_mode")
+	if SettingsManager.has_meta("save_select_mode"):
+		SettingsManager.remove_meta("save_select_mode")
+	_change_scene(new_game_scene_path, "NEW GAME")
+
+func _on_load_pressed() -> void:
+	_play_button_press_sfx()
+	get_tree().root.set_meta("save_select_mode", "load")
+	SettingsManager.set_meta("save_select_mode", "load")
+	_change_scene(game_scene_path, "SAVE SELECT")
+
+func _play_button_press_sfx() -> void:
+	var pressing_sfx_player := AudioStreamPlayer.new()
+	pressing_sfx_player.stream = PRESSING_BUTTON_SFX
+	pressing_sfx_player.process_mode = Node.PROCESS_MODE_ALWAYS
+	get_tree().root.add_child(pressing_sfx_player)
+	pressing_sfx_player.finished.connect(pressing_sfx_player.queue_free)
+	pressing_sfx_player.play()
+
+func _play_button_hover_sfx() -> void:
+	_hover_sfx_player.play()
 
 func _on_settings_pressed() -> void:
 	_change_scene(settings_scene_path, "SETTINGS SCENE")

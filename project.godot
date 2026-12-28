@@ -31,6 +31,7 @@ window/stretch/aspect="expand"
 
 folder_colors={
 "res://Fonts/": "teal",
+"res://SFX/": "pink",
 "res://Scenes/": "blue",
 "res://Scripts/": "orange",
 "res://Sprites/": "red",
