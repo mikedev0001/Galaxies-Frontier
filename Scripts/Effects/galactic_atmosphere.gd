@@ -6,7 +6,7 @@ extends Node2D
 # ============================================================
 
 const GALACTIC_SHADER: Shader = preload(
-    "res://Shaders/galactic_nebula.gdshader"
+	"res://Shaders/galactic_nebula.gdshader"
 )
 
 @export var background_z_index: int = -100
@@ -26,7 +26,10 @@ var world_environment: WorldEnvironment
 
 func _ready() -> void:
 	_initialize_shader()
-	_configure_global_glow()
+
+	# Wait until the scene tree has finished initializing.
+	call_deferred("_configure_global_glow")
+
 	_update_camera_alignment()
 
 
@@ -39,6 +42,10 @@ func _process(_delta: float) -> void:
 # ============================================================
 
 func _initialize_shader() -> void:
+
+	if not is_instance_valid(shader_surface):
+		push_error("GALACTIC ATMOSPHERE: ShaderSurface not found.")
+		return
 
 	var image := Image.create(
 		1,
@@ -85,11 +92,12 @@ func _find_or_create_world_environment() -> WorldEnvironment:
 			print("GALACTIC ATMOSPHERE: Existing WorldEnvironment found.")
 			return node as WorldEnvironment
 
-	# Create one automatically if none exists.
+	# Create one if none exists.
 	var generated_environment := WorldEnvironment.new()
 
 	generated_environment.name = "GeneratedWorldEnvironment"
 
+	# This function now runs after scene initialization.
 	scene_root.add_child(generated_environment)
 
 	print("GALACTIC ATMOSPHERE: Created WorldEnvironment.")
@@ -103,13 +111,16 @@ func _find_or_create_world_environment() -> WorldEnvironment:
 
 func _configure_global_glow() -> void:
 
+	if not is_inside_tree():
+		return
+
 	world_environment = _find_or_create_world_environment()
 
-	if world_environment == null:
+	if not is_instance_valid(world_environment):
 		push_error("GALACTIC ATMOSPHERE: Could not create WorldEnvironment.")
 		return
 
-	# Preserve any existing environment settings.
+	# Preserve existing environment settings.
 	var environment: Environment
 
 	if world_environment.environment != null:
@@ -141,13 +152,12 @@ func _configure_global_glow() -> void:
 		environment.set_glow_level(level, 0.0)
 
 	# Local and medium-range glow.
-	# Valid indices: 0 through 6.
 	environment.set_glow_level(0, 0.85)
 	environment.set_glow_level(1, 0.55)
 	environment.set_glow_level(2, 0.25)
 	environment.set_glow_level(3, 0.08)
 
-	# Apply the configured environment.
+	# Apply configured environment.
 	world_environment.environment = environment
 
 	print("GALACTIC ATMOSPHERE: Global 2D glow enabled.")

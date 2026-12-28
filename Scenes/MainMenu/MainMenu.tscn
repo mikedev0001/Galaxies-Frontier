@@ -11,6 +11,7 @@
 
 [node name="MainMenu" type="Node2D" unique_id=150873542]
 script = ExtResource("1_f3ujo")
+game_scene_path = "uid://dj7vlwcn5bycf"
 
 [node name="SpaceBackground" type="Node2D" parent="." unique_id=382606957]
 z_index = -20

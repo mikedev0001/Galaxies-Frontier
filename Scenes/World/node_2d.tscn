@@ -31,6 +31,7 @@ script = ExtResource("1_313g3")
 
 [node name="StarLayer" type="Node2D" parent="." unique_id=1906047065]
 script = ExtResource("2_22wou")
+universe_seed = 5000
 
 [node name="DustLayer" type="Node2D" parent="." unique_id=1402009258]
 script = ExtResource("2_313g3")
@@ -54,3 +55,6 @@ position = Vector2(12661, -4486)
 script = ExtResource("10_mgbk1")
 squadron_scene = ExtResource("9_44gkc")
 player_path = NodePath("../PlayerShip")
+
+[node name="CrimsonSquadron" parent="." unique_id=608073978 instance=ExtResource("9_44gkc")]
+position = Vector2(679, 168)
