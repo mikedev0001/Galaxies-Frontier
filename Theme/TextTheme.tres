@@ -1,0 +1,6 @@
+[gd_resource type="Theme" format=3 uid="uid://cb0wql78e2bfo"]
+
+[ext_resource type="FontFile" uid="uid://co4gc16vew80k" path="res://Fonts/Exo_2/Exo2-VariableFont_wght.ttf" id="1_vyhgc"]
+
+[resource]
+default_font = ExtResource("1_vyhgc")

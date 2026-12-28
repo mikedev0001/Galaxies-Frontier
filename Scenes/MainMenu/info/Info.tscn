@@ -1,6 +1,8 @@
 [gd_scene format=3 uid="uid://b7bnw2gpkgglh"]
 
 [ext_resource type="Script" uid="uid://bblppl0fhghx1" path="res://Scenes/MainMenu/info/info.gd" id="1_3xs22"]
+[ext_resource type="Theme" uid="uid://bpmwppttrebv0" path="res://Theme/ButtonTheme.tres" id="2_gglek"]
+[ext_resource type="Theme" uid="uid://cb0wql78e2bfo" path="res://Theme/TextTheme.tres" id="3_4yqtr"]
 
 [node name="Info" type="Control" unique_id=471349742]
 layout_mode = 3
@@ -39,6 +41,7 @@ layout_mode = 2
 
 [node name="TitleLabel" type="Label" parent="CenterContainer/Content" unique_id=1305521977]
 layout_mode = 2
+theme = ExtResource("2_gglek")
 theme_override_colors/font_color = Color(1, 1, 1, 1)
 theme_override_font_sizes/font_size = 26
 text = "GALACTIC FRONTIER — INFO"
@@ -48,6 +51,7 @@ vertical_alignment = 1
 [node name="InfoText" type="RichTextLabel" parent="CenterContainer/Content" unique_id=969736086]
 custom_minimum_size = Vector2(550, 250)
 layout_mode = 2
+theme = ExtResource("3_4yqtr")
 bbcode_enabled = true
 text = "
 [center][color=#FFFFFF][u][b]ABOUT GALACTIC FRONTIER[/b][/u]
