@@ -14,7 +14,7 @@ extends Node2D
 
 @export_group("Asteroid Assets")
 
-@export_dir var asteroid_folder: String = "res://Astroids"
+@export_dir var asteroid_folder: String = "res://Sprites/Asteroids"
 
 
 @export_group("World Generation")

@@ -1,0 +1,71 @@
+[gd_scene format=3 uid="uid://chbac4d8i86q6"]
+
+[ext_resource type="Script" uid="uid://dq0jsx850vc7q" path="res://Scripts/UI/SaveSelect/save_select.gd" id="1_srx7k"]
+[ext_resource type="Texture2D" uid="uid://b40dgjtdqqtf5" path="res://Sprites/Trash/trash.svg" id="2_xjge0"]
+
+[node name="SaveSelect" type="Control" unique_id=568413589]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+script = ExtResource("1_srx7k")
+
+[node name="Background" type="ColorRect" parent="." unique_id=1833978671]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+color = Color(0.023529412, 0.019607844, 0.0627451, 1)
+
+[node name="CenterContainer" type="CenterContainer" parent="." unique_id=178289788]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+
+[node name="Content" type="VBoxContainer" parent="CenterContainer" unique_id=1917555189]
+layout_mode = 2
+
+[node name="TitleLabel" type="Label" parent="CenterContainer/Content" unique_id=2073600921]
+layout_mode = 2
+text = "CAMPAIGN DATA"
+
+[node name="Slot1Row" type="HBoxContainer" parent="CenterContainer/Content" unique_id=1355362263]
+layout_mode = 2
+
+[node name="SlotButton" type="Button" parent="CenterContainer/Content/Slot1Row" unique_id=1879653444]
+layout_mode = 2
+
+[node name="DeleteButton" type="Button" parent="CenterContainer/Content/Slot1Row" unique_id=86467558]
+layout_mode = 2
+icon = ExtResource("2_xjge0")
+
+[node name="Slot2Row" type="HBoxContainer" parent="CenterContainer/Content" unique_id=2106751274]
+layout_mode = 2
+
+[node name="SlotButton" type="Button" parent="CenterContainer/Content/Slot2Row" unique_id=9032754]
+layout_mode = 2
+
+[node name="DeleteButton" type="Button" parent="CenterContainer/Content/Slot2Row" unique_id=514926165]
+layout_mode = 2
+icon = ExtResource("2_xjge0")
+
+[node name="Slot3Row" type="HBoxContainer" parent="CenterContainer/Content" unique_id=455496652]
+layout_mode = 2
+
+[node name="SlotButton" type="Button" parent="CenterContainer/Content/Slot3Row" unique_id=52127738]
+layout_mode = 2
+
+[node name="DeleteButton" type="Button" parent="CenterContainer/Content/Slot3Row" unique_id=1817559213]
+layout_mode = 2
+icon = ExtResource("2_xjge0")
+
+[node name="BackButton" type="Button" parent="CenterContainer/Content" unique_id=1866030433]
+layout_mode = 2
+text = "BACK TO MENU"

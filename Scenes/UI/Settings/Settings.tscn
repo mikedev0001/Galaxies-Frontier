@@ -1,0 +1,14 @@
+[gd_scene format=3 uid="uid://bx3xqopjcn5wm"]
+
+[ext_resource type="Theme" uid="uid://cb0wql78e2bfo" path="res://Theme/TextTheme.tres" id="1_5vdvy"]
+[ext_resource type="Script" uid="uid://r1x05dwygvu2" path="res://Scripts/UI/Settings/settings.gd" id="1_243np"]
+
+[node name="Settings" type="Control" unique_id=1680160316]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+theme = ExtResource("1_5vdvy")
+script = ExtResource("1_243np")

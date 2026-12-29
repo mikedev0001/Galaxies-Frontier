@@ -38,7 +38,7 @@ func _draw() -> void:
 
 	draw_rect(
 		Rect2(Vector2.ZERO, size),
-		Color(0.008, 0.015, 0.028, 0.97)
+		Color(0.023, 0.02, 0.063, 0.97)
 	)
 
 	# DISCOVERED PLANETS
@@ -54,7 +54,7 @@ func _draw() -> void:
 		var map_pos: Vector2 = screen_center + (galaxy_pos - map_center) * zoom
 
 		if Rect2(Vector2.ZERO, size).has_point(map_pos):
-			draw_circle(map_pos, 5.0, Color(0.1, 0.85, 1.0))
+			draw_circle(map_pos, 5.0, Color(0.51, 0.42, 0.97))
 
 			draw_string(
 				ThemeDB.fallback_font,
@@ -63,7 +63,7 @@ func _draw() -> void:
 				HORIZONTAL_ALIGNMENT_LEFT,
 				-1.0,
 				13,
-				Color(0.7, 0.9, 1.0)
+				Color(0.78, 0.76, 1.0)
 			)
 
 	# PLAYER POSITION

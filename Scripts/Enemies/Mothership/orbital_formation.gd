@@ -4,7 +4,7 @@ extends Node2D
 # GALACTIC FRONTIER - MOTHERSHIP ORBITAL DEFENSE
 
 @export_group("Interceptor Loading")
-@export_dir var interceptions_folder: String = "res://Enemies/interceptions"
+@export_dir var interceptions_folder: String = "res://Scenes/Enemies/Interceptors"
 @export_range(1, 30) var ship_count: int = 4
 
 @export_group("Orbital Configuration")

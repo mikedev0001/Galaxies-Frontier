@@ -44,7 +44,6 @@ var reload_timer: float = 0.0
 var initial_delay: float = 0.0
 var is_reloading: bool = false
 
-var diagnostic_timer: float = 0.0
 var missing_controller_reported: bool = false
 
 
@@ -85,14 +84,11 @@ func _ready() -> void:
 
 	initial_delay = randf_range(0.0, initial_delay_max)
 
-	print("WEAPON INITIALIZED: ", fighter.name)
-
-
 func _process(delta: float) -> void:
 	if not is_instance_valid(fighter):
 		return
 
-	var fire_control := _get_squadron_fire_control_data()
+	var fire_control := _get_fire_control_data()
 	var squad_controlled := bool(fire_control.get("controlled", false))
 	var aim_point: Vector2
 	if squad_controlled:
@@ -106,8 +102,9 @@ func _process(delta: float) -> void:
 			return
 		player = target_value
 		aim_point = player.global_position
-		if typeof(fire_control.get("aim_point")) == TYPE_VECTOR2:
-			aim_point = fire_control["aim_point"]
+		var requested_aim_point: Variant = fire_control.get("aim_point")
+		if requested_aim_point is Vector2:
+			aim_point = requested_aim_point
 	else:
 		if not is_instance_valid(player):
 			find_player()
@@ -118,20 +115,6 @@ func _process(delta: float) -> void:
 	var distance: float = fighter.global_position.distance_to(
 		player.global_position
 	)
-
-	# Diagnostic message every 2 seconds.
-	diagnostic_timer -= delta
-
-	if diagnostic_timer <= 0.0:
-		diagnostic_timer = 2.0
-		print(
-			"WEAPON CHECK: ",
-			fighter.name,
-			" | Distance: ",
-			roundi(distance),
-			" | In range: ",
-			distance <= firing_range
-		)
 
 	if distance > firing_range:
 		return
@@ -161,10 +144,16 @@ func _advance_reload(delta: float) -> void:
 	is_reloading = false
 	shot_index = 0
 	shot_timer = 0.0
-	print("WEAPON RELOADED: ", fighter.name)
 
 
-func _get_squadron_fire_control_data() -> Dictionary:
+func _get_fire_control_data() -> Dictionary:
+	if fighter.has_method("get_fire_control_data"):
+		var result: Variant = fighter.call("get_fire_control_data", bullet_speed)
+		if result is Dictionary and not result.is_empty():
+			var fire_control: Dictionary = result
+			fire_control["controlled"] = true
+			return fire_control
+
 	if not fighter.has_meta("squadron_controller_group"):
 		return {}
 	if is_instance_valid(squadron_controller):
@@ -248,13 +237,6 @@ func fire_next_shot(aim_point: Vector2, squad_controlled: bool) -> void:
 		damage *= maxf(combat_damage_multiplier, 1.0)
 
 	if spawn_bullet(muzzle, direction, damage):
-		print(
-			"WEAPON FIRED: ",
-			fighter.name,
-			" | Barrel: ",
-			shot_index + 1
-		)
-
 		shot_index += 1
 
 		if shot_index >= shots_per_burst:
@@ -293,6 +275,7 @@ func spawn_bullet(
 	bullet.set("speed", bullet_speed)
 	bullet.set("damage", damage)
 	bullet.set("lifetime", bullet_lifetime)
+	bullet.set_meta("enemy_projectile", true)
 
 	# Configure collision detection against the player.
 	if player is CollisionObject2D:

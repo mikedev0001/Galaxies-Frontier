@@ -8,7 +8,9 @@ extends Node2D
 @export var planet_description: String = "Remote frozen planetary settlement."
 
 @export_group("Landing Position")
-@export var ship_landing_offset: Vector2 = Vector2(220.0, 0.0)
+@export_range(0.1, 0.45, 0.01) var landing_screen_x: float = 0.22
+@export_range(0.1, 0.9, 0.01) var landing_screen_y: float = 0.70
+@export var ship_landing_offset: Vector2 = Vector2.ZERO
 
 @onready var landing_pad: Node2D = $LandingPad
 @onready var planetary_camera: Camera2D = $PlanetaryCamera
@@ -29,21 +31,41 @@ var departure_transform: Transform2D
 
 var original_player_camera: Camera2D = null
 
-var exploration_hud: CanvasLayer = null
-var ammunition_hud: CanvasLayer = null
-
-var original_exploration_visibility: bool = true
-var original_ammunition_visibility: bool = true
+var space_hud_elements: Array[CanvasLayer] = []
+var original_space_hud_visibility: Dictionary = {}
 
 var transition_overlay: ColorRect = null
 var leaving_planet: bool = false
 
 
 func _ready() -> void:
+    _position_landing_site()
     planetary_camera.enabled = true
     planetary_camera.make_current()
 
     planetary_hud.visible = true
+
+
+func _position_landing_site() -> void:
+    var viewport_size: Vector2 = get_viewport().get_visible_rect().size
+    if (
+        viewport_size.x <= 0.0
+        or viewport_size.y <= 0.0
+        or planetary_camera.zoom.x <= 0.0
+        or planetary_camera.zoom.y <= 0.0
+    ):
+        push_error("Cannot position landing site: viewport size or camera zoom is invalid.")
+        return
+
+    var camera_center: Vector2 = planetary_camera.get_screen_center_position()
+    var landing_x: float = camera_center.x + (
+        landing_screen_x - 0.5
+    ) * viewport_size.x / planetary_camera.zoom.x
+    var landing_y: float = camera_center.y + (
+        landing_screen_y - 0.5
+    ) * viewport_size.y / planetary_camera.zoom.y
+
+    landing_pad.global_position = Vector2(landing_x, landing_y)
 
 
 # THIS FUNCTION NOW EXPECTS 10 ARGUMENTS.
@@ -77,21 +99,8 @@ func begin_planet_visit(
 
     transition_overlay = overlay
 
-    # HIDE SPACE HUDS
-    exploration_hud = player.get_node_or_null("ExplorationHUD") as CanvasLayer
-    ammunition_hud = player.get_node_or_null("AmmunitionHUD") as CanvasLayer
-
-    if is_instance_valid(exploration_hud):
-        original_exploration_visibility = exploration_hud.visible
-        exploration_hud.visible = false
-    else:
-        push_warning("ExplorationHUD was not found on PlayerShip.")
-
-    if is_instance_valid(ammunition_hud):
-        original_ammunition_visibility = ammunition_hud.visible
-        ammunition_hud.visible = false
-    else:
-        push_warning("AmmunitionHUD was not found on PlayerShip.")
+    _hide_space_huds(player)
+    _position_landing_site()
 
     # PARK SHIP AT LANDING PAD
     if player.get_parent() != landing_pad:
@@ -189,12 +198,7 @@ func leave_planet() -> void:
         original_player_camera.enabled = true
         original_player_camera.make_current()
 
-    # RESTORE SPACE HUDS
-    if is_instance_valid(exploration_hud):
-        exploration_hud.visible = original_exploration_visibility
-
-    if is_instance_valid(ammunition_hud):
-        ammunition_hud.visible = original_ammunition_visibility
+    _restore_space_huds()
 
     # RETURN TO ORIGINAL SCENE
     get_tree().current_scene = original_game
@@ -227,3 +231,32 @@ func create_fade_overlay() -> ColorRect:
     layer.add_child(background)
 
     return background
+
+
+func _hide_space_huds(player: CharacterBody2D) -> void:
+    space_hud_elements.clear()
+    original_space_hud_visibility.clear()
+
+    for hud_path: String in [
+        "HUD/ExplorationHUD",
+        "HUD/AmmunitionHUD",
+        "HUD/HullIntegrityHUD"
+    ]:
+        var hud := player.get_node_or_null(NodePath(hud_path)) as CanvasLayer
+        if not is_instance_valid(hud):
+            push_warning("Planetary system could not find PlayerShip/%s." % hud_path)
+            continue
+
+        space_hud_elements.append(hud)
+        original_space_hud_visibility[hud.get_instance_id()] = hud.visible
+        hud.visible = false
+
+
+func _restore_space_huds() -> void:
+    for hud: CanvasLayer in space_hud_elements:
+        if not is_instance_valid(hud):
+            continue
+
+        var instance_id := hud.get_instance_id()
+        if original_space_hud_visibility.has(instance_id):
+            hud.visible = bool(original_space_hud_visibility[instance_id])

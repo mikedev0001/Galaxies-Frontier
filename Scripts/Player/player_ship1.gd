@@ -127,7 +127,7 @@ signal weapon_changed(weapon_type: int)
 # =========================================================
 
 const GALAXY_MAP_SCENE: PackedScene = preload(
-	"res://Scenes/GUI/GalaxyMap.tscn"
+	"res://Scenes/UI/HUD/GalaxyMap.tscn"
 )
 
 var galaxy_map_instance: CanvasLayer = null
@@ -925,24 +925,11 @@ func get_active_weapon_name() -> String:
 
 func _unhandled_input(event: InputEvent) -> void:
 
-	# WEAPON SWITCHING - C
-
-	if event is InputEventKey:
-
-		var key_event: InputEventKey = event as InputEventKey
-
-		if key_event.pressed and not key_event.echo:
-
-			if key_event.keycode == KEY_C:
-
-				if not galaxy_map_open:
-					cycle_weapon()
-
-				get_viewport().set_input_as_handled()
-
-				return
-
-	# GALAXY MAP - M
+	if event.is_action_pressed("cycle_weapon") and not event.is_echo():
+		if not galaxy_map_open:
+			cycle_weapon()
+		get_viewport().set_input_as_handled()
+		return
 
 	if not event.is_action_pressed("open_galaxy_map"):
 		return

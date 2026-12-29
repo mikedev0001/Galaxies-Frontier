@@ -4,6 +4,6 @@
 
 [node name="AsteroidSystem" type="Node2D" unique_id=1716362570]
 script = ExtResource("1_jafxu")
-asteroid_folder = "res://Sprites/Astroids"
+asteroid_folder = "res://Sprites/Asteroids"
 min_asteroids_per_chunk = 6
 max_scale = 0.6

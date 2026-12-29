@@ -8,9 +8,6 @@ extends Node2D
 @export var planet_name: String = "Unknown Planet"
 @export var planet_class: String = "Terrestrial"
 
-@export_group("Fixed Galaxy Location")
-@export var galaxy_position: Vector2 = Vector2.ZERO
-
 @export_group("Arrival")
 @export var entry_radius: float = 2500.0
 @export var auto_entry_radius: float = 900.0
@@ -59,7 +56,6 @@ func _ready() -> void:
 	create_entry_ui()
 
 	print("PLANET INITIALIZED: ", planet_name)
-	print("FIXED GALAXY POSITION: ", galaxy_position)
 
 
 func _physics_process(_delta: float) -> void:
@@ -115,8 +111,8 @@ func create_entry_ui() -> void:
 	prompt_panel.offset_bottom = -45.0
 
 	var style: StyleBoxFlat = StyleBoxFlat.new()
-	style.bg_color = Color(0.015, 0.025, 0.045, 0.94)
-	style.border_color = Color(0.1, 0.75, 1.0, 0.9)
+	style.bg_color = Color(0.043, 0.035, 0.098, 0.96)
+	style.border_color = Color(0.51, 0.42, 0.97, 0.9)
 	style.set_border_width_all(1)
 	style.set_corner_radius_all(5)
 
@@ -133,7 +129,7 @@ func create_entry_ui() -> void:
 
 	label.add_theme_color_override(
 		"font_color",
-		Color(0.55, 0.9, 1.0)
+		Color(0.78, 0.76, 1.0)
 	)
 
 	label.add_theme_font_size_override("font_size", 16)
@@ -161,7 +157,7 @@ func _on_body_entered(body: Node2D) -> void:
 		planet_id,
 		planet_name,
 		planet_class,
-		galaxy_position
+		global_position
 	)
 
 	prompt_panel.visible = not reentry_locked

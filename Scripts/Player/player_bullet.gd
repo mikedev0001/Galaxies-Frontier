@@ -36,6 +36,15 @@ func _on_body_entered(body: Node2D) -> void:
 	if body.is_in_group("player"):
 		return
 
+	if body.is_in_group("enemy_ships"):
+		if has_meta("enemy_projectile"):
+			return
+		hit_something = true
+		if body.has_method("take_damage"):
+			body.call("take_damage", damage)
+		queue_free()
+		return
+
 	# Damage Crimson fighters.
 	if body.is_in_group("crimson_fighters"):
 		if body.has_method("take_damage"):

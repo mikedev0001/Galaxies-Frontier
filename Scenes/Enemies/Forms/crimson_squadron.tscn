@@ -2,7 +2,7 @@
 
 [ext_resource type="Script" uid="uid://ijd8o04a650x" path="res://Scripts/Enemies/Forms/crimson_squadron.gd" id="1_7bsem"]
 [ext_resource type="PackedScene" uid="uid://dmmhlmu46shys" path="res://Scenes/Enemies/Fighter/fighter.tscn" id="2_c5cln"]
-[ext_resource type="PackedScene" uid="uid://drgtqp1pkf20o" path="res://Scenes/Enemies/Interceptions/interceptor.tscn" id="3_yl0qf"]
+[ext_resource type="PackedScene" uid="uid://drgtqp1pkf20o" path="res://Scenes/Enemies/Interceptors/interceptor.tscn" id="3_yl0qf"]
 
 [node name="CrimsonSquadron" type="Node2D" unique_id=608073978]
 script = ExtResource("1_7bsem")
