@@ -105,6 +105,11 @@ layout_mode = 2
 theme = ExtResource("7_8qovt")
 text = "LOAD GAME"
 
+[node name="ChapterOneButton" type="Button" parent="MenuUI/Root/MenuArea/CenterContainer/MenuContent/MenuButtons"]
+layout_mode = 2
+theme = ExtResource("7_8qovt")
+text = "CHAPTER ONE"
+
 [node name="SettingsButton" type="Button" parent="MenuUI/Root/MenuArea/CenterContainer/MenuContent/MenuButtons" unique_id=1785723306]
 layout_mode = 2
 theme = ExtResource("7_8qovt")

@@ -9,6 +9,7 @@ var direction: Vector2 = Vector2.UP
 var remaining_lifetime: float = 0.0
 
 var hit_something: bool = false
+var campaign_target: Node2D
 
 
 func _ready() -> void:
@@ -19,6 +20,19 @@ func _ready() -> void:
 func _physics_process(delta: float) -> void:
 	if hit_something:
 		return
+
+	if is_instance_valid(campaign_target) and not campaign_target.is_queued_for_deletion():
+		var target_offset: Vector2 = campaign_target.global_position - global_position
+		var frame_travel: float = speed * delta
+		if target_offset.length() <= maxf(frame_travel, 24.0):
+			global_position = campaign_target.global_position
+			hit_something = true
+			if campaign_target.has_method("show_hit_effect"):
+				campaign_target.call("show_hit_effect")
+			queue_free()
+			return
+		if target_offset.length_squared() > 0.001:
+			direction = target_offset.normalized()
 
 	global_position += direction * speed * delta
 

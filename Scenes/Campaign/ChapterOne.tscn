@@ -1,0 +1,38 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://Scripts/Campaign/ChapterOneRoot.gd" id="1_root"]
+[ext_resource type="PackedScene" path="res://Scenes/World/node_2d.tscn" id="2_world"]
+[ext_resource type="Script" path="res://Scripts/Campaign/ChapterOneController.gd" id="3_controller"]
+[ext_resource type="Script" path="res://Scripts/Campaign/CampaignMissionController.gd" id="4_missions"]
+[ext_resource type="Script" path="res://Scripts/Campaign/RadioDialogueController.gd" id="5_radio"]
+[ext_resource type="Script" path="res://Scripts/Campaign/ChapterOneAudioDirector.gd" id="6_audio"]
+[ext_resource type="Script" path="res://Scripts/Campaign/ChapterOneHUD.gd" id="7_hud"]
+
+[node name="ChapterOne" type="Node2D"]
+script = ExtResource("1_root")
+
+[node name="World" parent="." instance=ExtResource("2_world")]
+
+[node name="StoryController" type="Node" parent="."]
+script = ExtResource("3_controller")
+
+[node name="MissionController" type="Node" parent="StoryController"]
+script = ExtResource("4_missions")
+
+[node name="RadioDialogueController" type="Node" parent="StoryController"]
+script = ExtResource("5_radio")
+
+[node name="AudioDirector" type="Node" parent="StoryController"]
+script = ExtResource("6_audio")
+
+[node name="CampaignDisplay" type="CanvasLayer" parent="."]
+layer = 80
+
+[node name="Control" type="Control" parent="CampaignDisplay"]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+script = ExtResource("7_hud")

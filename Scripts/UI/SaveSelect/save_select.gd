@@ -3,6 +3,7 @@ extends Control
 const SAVE_GAME_MANAGER = preload("res://Scripts/Save/save_game_manager.gd")
 
 @export_file("*.tscn") var gameplay_scene: String = "res://Scenes/World/node_2d.tscn"
+@export_file("*.tscn") var loading_scene: String = "res://Scenes/UI/Loading/WorldLoadingScreen.tscn"
 @export_file("*.tscn") var main_menu_scene: String = "res://Scenes/UI/MainMenu/MainMenu.tscn"
 @export var fade_duration: float = 0.45
 
@@ -148,8 +149,8 @@ func _refresh_slots_ui() -> void:
 func _on_slot_selected(index: int) -> void:
 	if _is_transitioning:
 		return
-	if gameplay_scene.is_empty():
-		push_warning("SAVE SELECT: Assign Gameplay .tscn in Inspector!")
+	if gameplay_scene.is_empty() or loading_scene.is_empty():
+		push_warning("SAVE SELECT: Assign the gameplay and world loading scenes in Inspector!")
 		return
 
 	var summary: Dictionary = SAVE_GAME_MANAGER.get_slot_summary(index + 1)
@@ -160,8 +161,9 @@ func _on_slot_selected(index: int) -> void:
 
 	get_tree().root.set_meta("active_save_slot", index + 1)
 	SettingsManager.set_meta("active_save_slot", index + 1)
+	get_tree().root.set_meta("pending_world_scene_path", gameplay_scene)
 		
-	_change_scene_smooth(gameplay_scene)
+	_change_scene_smooth(loading_scene)
 
 func _on_delete_pressed(index: int) -> void:
 	var save_path := "user://save_slot_%d.cfg" % (index + 1)

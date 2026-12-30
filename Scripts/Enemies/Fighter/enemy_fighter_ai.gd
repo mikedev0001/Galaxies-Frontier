@@ -70,6 +70,12 @@ var _patrol_center: Vector2 = Vector2.ZERO
 var _patrol_goal: Vector2 = Vector2.ZERO
 var _attack_direction: Vector2 = Vector2.UP
 var _maneuver_side: float = 1.0
+var _campaign_targeting_enabled: bool = false
+var _campaign_player_priority: bool = false
+var _engine_flame: Polygon2D
+var _engine_core: Polygon2D
+var _engine_effect_time: float = 0.0
+var _scripted_engine_thrust: float = -1.0
 var _rng := RandomNumberGenerator.new()
 
 
@@ -79,6 +85,8 @@ func _ready() -> void:
 	current_armor = maximum_armor
 	_patrol_center = global_position
 	_rng.randomize()
+	_engine_flame = get_node_or_null("EngineFlame") as Polygon2D
+	_engine_core = get_node_or_null("EngineCore") as Polygon2D
 
 	add_to_group("enemy_ships")
 	_choose_combat_style()
@@ -101,6 +109,15 @@ func _physics_process(delta: float) -> void:
 	_steer_toward(movement_goal, delta)
 	_face_combat_target(delta)
 	move_and_slide()
+
+
+func _process(delta: float) -> void:
+	var thrust_speed: float = (
+		_scripted_engine_thrust
+		if _scripted_engine_thrust >= 0.0
+		else velocity.length()
+	)
+	_update_engine_effects(delta, thrust_speed)
 
 
 func take_damage(amount: float) -> void:
@@ -134,15 +151,46 @@ func destroy() -> void:
 
 
 func set_target(new_target: Node2D) -> void:
-	if not is_instance_valid(new_target) or not new_target.is_in_group("player"):
+	if not is_instance_valid(new_target):
+		return
+	var valid_player_target: bool = new_target.is_in_group("player")
+	var valid_campaign_target: bool = (
+		_campaign_targeting_enabled
+		and new_target.is_in_group("campaign_friendly_ships")
+	)
+	if not valid_player_target and not valid_campaign_target:
+		return
+	if target == new_target:
 		return
 	target = new_target
 	last_known_target_position = target.global_position
 	has_last_known_target_position = true
 	_search_timer = search_duration
-	if target is PhysicsBody2D:
+	if valid_player_target and target is PhysicsBody2D:
 		add_collision_exception_with(target as PhysicsBody2D)
 	_set_state(State.APPROACH)
+	var region_id := str(get_meta("region_id", ""))
+	var region_manager := get_node_or_null("/root/RegionManager")
+	if valid_player_target and not region_id.is_empty() and is_instance_valid(region_manager):
+		region_manager.call("report_hostile_contact", region_id, new_target)
+
+
+func set_campaign_targeting_enabled(enabled: bool) -> void:
+	_campaign_targeting_enabled = enabled
+	_campaign_player_priority = false
+	target = null
+	_scan_timer = 0.0
+
+
+func set_campaign_player_priority(enabled: bool) -> void:
+	_campaign_player_priority = enabled
+	target = null
+	_scan_timer = 0.0
+
+
+func set_regional_patrol_center(center: Vector2) -> void:
+	_patrol_center = center
+	_choose_patrol_goal()
 
 
 func get_fire_control_data(bullet_speed: float) -> Dictionary:
@@ -185,7 +233,7 @@ func _choose_combat_style() -> void:
 
 
 func _update_targeting() -> void:
-	if is_instance_valid(target):
+	if is_instance_valid(target) and not target.is_queued_for_deletion():
 		var distance := global_position.distance_to(target.global_position)
 		if distance <= tracking_range:
 			last_known_target_position = target.global_position
@@ -205,19 +253,24 @@ func _update_targeting() -> void:
 		return
 	_scan_timer = maxf(decision_interval, 0.05)
 
-	var closest_player: Node2D
-	var closest_distance_squared := detection_range * detection_range
-	for candidate in get_tree().get_nodes_in_group("player"):
-		if not candidate is Node2D:
-			continue
-		var player := candidate as Node2D
-		var distance_squared := global_position.distance_squared_to(player.global_position)
-		if distance_squared <= closest_distance_squared:
-			closest_distance_squared = distance_squared
-			closest_player = player
+	var groups_to_scan: Array[StringName] = [&"player"]
+	if _campaign_targeting_enabled and not _campaign_player_priority:
+		groups_to_scan.insert(0, &"campaign_friendly_ships")
 
-	if is_instance_valid(closest_player):
-		set_target(closest_player)
+	for group_name: StringName in groups_to_scan:
+		var closest_target: Node2D
+		var closest_distance_squared: float = detection_range * detection_range
+		for candidate: Node in get_tree().get_nodes_in_group(group_name):
+			if not candidate is Node2D or candidate.is_queued_for_deletion():
+				continue
+			var candidate_ship: Node2D = candidate as Node2D
+			var distance_squared: float = global_position.distance_squared_to(candidate_ship.global_position)
+			if distance_squared <= closest_distance_squared:
+				closest_distance_squared = distance_squared
+				closest_target = candidate_ship
+		if is_instance_valid(closest_target):
+			set_target(closest_target)
+			return
 
 
 func _update_decisions() -> void:
@@ -278,6 +331,11 @@ func _get_movement_goal(delta: float) -> Vector2:
 
 
 func _steer_toward(goal: Vector2, delta: float) -> void:
+	var region_id := str(get_meta("region_id", ""))
+	if not region_id.is_empty():
+		var region_manager := get_node_or_null("/root/RegionManager")
+		if is_instance_valid(region_manager) and region_manager.has_method("constrain_to_region"):
+			goal = region_manager.call("constrain_to_region", region_id, goal)
 	var offset := goal - global_position
 	if offset.length_squared() < 1.0:
 		velocity = velocity.move_toward(Vector2.ZERO, acceleration * delta)
@@ -303,16 +361,50 @@ func _get_separation_force() -> Vector2:
 
 
 func _face_combat_target(delta: float) -> void:
-	var face_point := (
-		_calculate_intercept_point(target, projectile_speed)
-		if is_instance_valid(target)
-		else global_position + velocity
-	)
-	var direction := global_position.direction_to(face_point)
+	var direction: Vector2
+	if current_state == State.ATTACK_RUN and is_instance_valid(target):
+		var intercept_point: Vector2 = _calculate_intercept_point(target, projectile_speed)
+		direction = global_position.direction_to(intercept_point)
+	else:
+		direction = velocity.normalized()
+		if direction.length_squared() < 0.001 and is_instance_valid(target):
+			direction = global_position.direction_to(target.global_position)
 	if direction.length_squared() < 0.001:
 		return
 	var target_angle := direction.angle() + PI * 0.5
 	rotation = rotate_toward(rotation, target_angle, rotation_speed * delta)
+
+
+func set_scripted_engine_thrust(speed: float) -> void:
+	_scripted_engine_thrust = maxf(speed, 0.0)
+
+
+func clear_scripted_engine_thrust() -> void:
+	_scripted_engine_thrust = -1.0
+
+
+func _update_engine_effects(delta: float, requested_speed: float = -1.0) -> void:
+	if not is_instance_valid(_engine_flame) or not is_instance_valid(_engine_core):
+		return
+
+	_engine_effect_time += delta
+	var thrust_speed: float = requested_speed
+	if thrust_speed < 0.0:
+		thrust_speed = (
+			_scripted_engine_thrust
+			if _scripted_engine_thrust >= 0.0
+			else velocity.length()
+		)
+	var thrust: float = clampf(thrust_speed / maxf(maximum_speed, 1.0), 0.0, 1.0)
+	_engine_flame.visible = thrust > 0.03
+	_engine_core.visible = thrust > 0.03
+	if thrust <= 0.03:
+		return
+
+	var pulse: float = 0.72 + 0.28 * sin(_engine_effect_time * 19.0)
+	_engine_flame.scale.y = lerpf(0.35, 1.0, pulse * thrust)
+	_engine_flame.modulate.a = 0.45 + 0.55 * thrust
+	_engine_core.scale.y = 0.65 + 0.35 * pulse
 
 
 func _start_attack_run() -> void:

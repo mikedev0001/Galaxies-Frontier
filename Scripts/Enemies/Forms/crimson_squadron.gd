@@ -1429,18 +1429,7 @@ func _integrate_advanced_flight(
 	# Keep the nose aligned with the actual flight course. Weapon-facing
 	# bias is deliberately small; a large bias toward the player made the
 	# hull point one way while its momentum carried it another way.
-	var desired_heading := steering
-	var desired_angle := desired_heading.angle() + ship_forward_angle_offset
-	var aim_blend := _get_role_weapon_facing_blend(index)
-	if player_is_valid() and ship_ai_contact_confidence[index] >= contact_confidence_threshold:
-		var to_player := player.global_position - ship.global_position
-		if to_player.length_squared() > 1.0:
-			var player_angle := to_player.angle() + ship_forward_angle_offset
-			# Near the assigned slot, face the hostile instead of following
-			# tiny slot-error fluctuations that cause visible nose wandering.
-			if index <= 2 and distance <= flight_arrival_radius * 1.8:
-				aim_blend = maxf(aim_blend, formation_facing_blend_near_target)
-			desired_angle = lerp_angle(desired_angle, player_angle, aim_blend)
+	var desired_angle := _get_desired_combat_facing_angle(index, steering, distance)
 	_turn_ship_toward_flight_angle(index, desired_angle, delta)
 
 	var forward := Vector2.UP.rotated(ship.global_rotation).normalized()
@@ -1516,6 +1505,31 @@ func _integrate_advanced_flight(
 	var result_velocity := forward * forward_speed + lateral_velocity
 	return result_velocity.limit_length(max_speed)
 
+
+func _get_desired_combat_facing_angle(
+	index: int,
+	desired_heading: Vector2,
+	distance: float
+) -> float:
+	var desired_angle: float = desired_heading.angle() + ship_forward_angle_offset
+	if (
+		index < 0
+		or index >= ship_ai_states.size()
+		or ship_ai_states[index] == ShipAIState.ORBIT
+	):
+		return desired_angle
+
+	var aim_blend: float = _get_role_weapon_facing_blend(index)
+	if player_is_valid() and ship_ai_contact_confidence[index] >= contact_confidence_threshold:
+		var to_player: Vector2 = player.global_position - ships[index].global_position
+		if to_player.length_squared() > 1.0:
+			var player_angle: float = to_player.angle() + ship_forward_angle_offset
+			if index <= 2 and distance <= flight_arrival_radius * 1.8:
+				aim_blend = maxf(aim_blend, formation_facing_blend_near_target)
+			desired_angle = lerp_angle(desired_angle, player_angle, aim_blend)
+	return desired_angle
+
+
 func _calculate_desired_flight_speed(index: int, distance: float, max_speed: float) -> float:
 	var arrival_radius := flight_arrival_radius
 	var is_attack_run := ship_ai_states[index] == ShipAIState.ATTACK_RUN
@@ -1580,7 +1594,7 @@ func _get_role_weapon_facing_blend(index: int) -> float:
 			ShipAIState.ATTACK_RUN:
 				return 0.32
 			ShipAIState.ORBIT:
-				return 0.48
+				return 0.0
 			ShipAIState.REPOSITION:
 				return 0.28
 			ShipAIState.APPROACH:

@@ -4,6 +4,8 @@ const SAVE_GAME_MANAGER = preload("res://Scripts/Save/save_game_manager.gd")
 
 @export_file("*.tscn") var game_scene_path: String = "res://Scenes/UI/SaveSelect/SaveSelect.tscn"
 @export_file("*.tscn") var new_game_scene_path: String = "res://Scenes/World/node_2d.tscn"
+@export_file("*.tscn") var chapter_one_scene_path: String = "res://Scenes/Campaign/ChapterOne.tscn"
+@export_file("*.tscn") var world_loading_scene_path: String = "res://Scenes/UI/Loading/WorldLoadingScreen.tscn"
 @export_file("*.tscn") var settings_scene_path: String = "res://Scenes/UI/Settings/Settings.tscn"
 @export_file("*.tscn") var info_scene_path: String = "res://Scenes/UI/Info/Info.tscn"
 
@@ -34,6 +36,7 @@ const PRESSING_BUTTON_SFX: AudioStream = preload("res://SFX/PressingButton.mp3")
 
 @onready var start_button: Button = $MenuUI/Root/MenuArea/CenterContainer/MenuContent/MenuButtons/StartGameButton
 @onready var load_button: Button = $MenuUI/Root/MenuArea/CenterContainer/MenuContent/MenuButtons/LoadGameButton
+@onready var chapter_one_button: Button = $MenuUI/Root/MenuArea/CenterContainer/MenuContent/MenuButtons/ChapterOneButton
 @onready var settings_button: Button = $MenuUI/Root/MenuArea/CenterContainer/MenuContent/MenuButtons/SettingsButton
 @onready var info_button: Button = $MenuUI/Root/MenuArea/CenterContainer/MenuContent/MenuButtons/InfoButton
 @onready var exit_button: Button = $MenuUI/Root/MenuArea/CenterContainer/MenuContent/MenuButtons/ExitButton
@@ -56,13 +59,14 @@ func _ready() -> void:
 	
 	start_button.pressed.connect(_on_start_pressed)
 	load_button.pressed.connect(_on_load_pressed)
+	chapter_one_button.pressed.connect(_on_chapter_one_pressed)
 	settings_button.pressed.connect(_on_settings_pressed)
 	info_button.pressed.connect(_on_info_pressed)
 	exit_button.pressed.connect(_on_exit_pressed)
 	_hover_sfx_player = AudioStreamPlayer.new()
 	_hover_sfx_player.stream = PASSING_BUTTON_SFX
 	add_child(_hover_sfx_player)
-	for button: Button in [start_button, load_button, settings_button, info_button, exit_button]:
+	for button: Button in [start_button, load_button, chapter_one_button, settings_button, info_button, exit_button]:
 		button.mouse_entered.connect(_play_button_hover_sfx)
 	
 	if _has_unlocked_once:
@@ -154,7 +158,7 @@ func _unlock_menu() -> void:
 	if is_instance_valid(_blink_tween):
 		_blink_tween.kill()
 
-	var buttons := [start_button, load_button, settings_button, info_button, exit_button]
+	var buttons := [start_button, load_button, chapter_one_button, settings_button, info_button, exit_button]
 	for btn in buttons:
 		btn.modulate.a = 0.0
 	if is_instance_valid(version_label):
@@ -185,6 +189,7 @@ func _style_menu_buttons() -> void:
 	menu_buttons.add_theme_constant_override("separation", 8)
 	_style_button(start_button, true)
 	_style_button(load_button, false)
+	_style_button(chapter_one_button, false)
 	_style_button(settings_button, false)
 	_style_button(info_button, false)
 	_style_button(exit_button, false)
@@ -236,16 +241,36 @@ func _on_start_pressed() -> void:
 
 	get_tree().root.set_meta("active_save_slot", free_slot)
 	SettingsManager.set_meta("active_save_slot", free_slot)
+	get_tree().root.set_meta("pending_world_scene_path", new_game_scene_path)
 	get_tree().root.remove_meta("save_select_mode")
 	if SettingsManager.has_meta("save_select_mode"):
 		SettingsManager.remove_meta("save_select_mode")
-	_change_scene(new_game_scene_path, "NEW GAME")
+	_change_scene(world_loading_scene_path, "WORLD LOADING")
 
 func _on_load_pressed() -> void:
 	_play_button_press_sfx()
 	get_tree().root.set_meta("save_select_mode", "load")
 	SettingsManager.set_meta("save_select_mode", "load")
 	_change_scene(game_scene_path, "SAVE SELECT")
+
+
+func _on_chapter_one_pressed() -> void:
+	_play_button_press_sfx()
+	if chapter_one_scene_path.strip_edges().is_empty() or not ResourceLoader.exists(chapter_one_scene_path, "PackedScene"):
+		push_error("MAIN MENU: Chapter One scene does not exist: " + chapter_one_scene_path)
+		return
+
+	if get_tree().root.has_meta("active_save_slot"):
+		get_tree().root.remove_meta("active_save_slot")
+	if get_tree().root.has_meta("save_select_mode"):
+		get_tree().root.remove_meta("save_select_mode")
+	if SettingsManager.has_meta("active_save_slot"):
+		SettingsManager.remove_meta("active_save_slot")
+	if SettingsManager.has_meta("save_select_mode"):
+		SettingsManager.remove_meta("save_select_mode")
+	get_tree().root.set_meta("pending_world_scene_path", chapter_one_scene_path)
+	_change_scene(world_loading_scene_path, "CHAPTER ONE")
+
 
 func _play_button_press_sfx() -> void:
 	var pressing_sfx_player := AudioStreamPlayer.new()

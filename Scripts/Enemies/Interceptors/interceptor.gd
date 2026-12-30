@@ -81,6 +81,7 @@ var report_timer: float = 0.0
 var target_lost_timer: float = 0.0
 
 var target_is_detected: bool = false
+var _orbital_formation_controlled: bool = false
 
 
 # ==================================================
@@ -98,6 +99,8 @@ func _ready() -> void:
 
 func _physics_process(delta: float) -> void:
 	if is_destroyed:
+		return
+	if _orbital_formation_controlled:
 		return
 
 	if not is_instance_valid(fighter):
@@ -117,6 +120,19 @@ func _physics_process(delta: float) -> void:
 	update_rotation(delta)
 
 	move_and_slide()
+
+
+func set_orbital_formation_controlled(controlled: bool) -> void:
+	_orbital_formation_controlled = controlled
+	if controlled:
+		fighter = null
+		tracked_target = null
+		target_is_detected = false
+		last_known_target_position = Vector2.ZERO
+		velocity = Vector2.ZERO
+	else:
+		find_fighter()
+	set_physics_process(not controlled)
 
 
 # ==================================================

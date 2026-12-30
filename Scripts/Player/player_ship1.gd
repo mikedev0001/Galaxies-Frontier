@@ -199,6 +199,12 @@ var impact_timer: float = 0.0
 
 var collision_brake_timer: float = 0.0
 
+var campaign_controls_enabled: bool = true
+var campaign_propulsion_enabled: bool = true
+var campaign_survival_enabled: bool = false
+var campaign_boost_enabled: bool = false
+var campaign_scripted_movement: bool = false
+
 
 # =========================================================
 # READY
@@ -271,12 +277,26 @@ func _physics_process(delta: float) -> void:
 	if is_destroyed:
 		return
 
+	if campaign_scripted_movement:
+		ship_velocity = Vector2.ZERO
+		velocity = Vector2.ZERO
+		update_engine_visuals()
+		return
+
 	if impact_timer > 0.0:
 		impact_timer = maxf(impact_timer - delta, 0.0)
 
-	update_throttle(delta)
-	update_rotation(delta)
-	update_engine_physics(delta)
+	if campaign_controls_enabled and campaign_propulsion_enabled:
+		update_throttle(delta)
+		update_rotation(delta)
+	else:
+		throttle = 0.0
+		angular_velocity = move_toward(angular_velocity, 0.0, rotation_damping * delta)
+
+	if campaign_propulsion_enabled:
+		update_engine_physics(delta)
+	else:
+		ship_velocity *= exp(-linear_drag * delta)
 
 	# Collision braking is applied after engine acceleration.
 	update_collision_braking(delta)
@@ -451,10 +471,8 @@ func take_damage(amount: float) -> void:
 	if is_destroyed or amount <= 0.0:
 		return
 
-	current_health = maxf(
-		current_health - amount,
-		0.0
-	)
+	var minimum_campaign_health: float = 1.0 if campaign_survival_enabled else 0.0
+	current_health = maxf(current_health - amount, minimum_campaign_health)
 
 	health_changed.emit(
 		current_health,
@@ -683,13 +701,18 @@ func update_engine_physics(delta: float) -> void:
 		forward_direction
 		* maximum_thrust
 		* engine_multiplier
+		* _get_campaign_boost_multiplier()
 		* thrust_percentage
 		/ maxf(mass, 0.01)
 	)
 
 	ship_velocity += acceleration * delta
 
-	if is_zero_approx(throttle) and Input.is_action_pressed("brake"):
+	if (
+		is_zero_approx(throttle)
+		and campaign_controls_enabled
+		and Input.is_action_pressed("brake")
+	):
 
 		ship_velocity = ship_velocity.move_toward(
 			Vector2.ZERO,
@@ -906,6 +929,43 @@ func set_weapons_enabled(enabled: bool) -> void:
 			)
 
 
+func set_campaign_controls_enabled(enabled: bool) -> void:
+	campaign_controls_enabled = enabled
+	campaign_boost_enabled = enabled and campaign_survival_enabled
+	if not enabled:
+		throttle = 0.0
+		angular_velocity = 0.0
+
+
+func set_campaign_propulsion_enabled(enabled: bool) -> void:
+	campaign_propulsion_enabled = enabled
+	if not enabled:
+		throttle = 0.0
+		campaign_boost_enabled = false
+
+
+func set_campaign_survival_enabled(enabled: bool) -> void:
+	campaign_survival_enabled = enabled
+
+
+func set_campaign_scripted_movement(enabled: bool) -> void:
+	campaign_scripted_movement = enabled
+	if enabled:
+		ship_velocity = Vector2.ZERO
+		velocity = Vector2.ZERO
+
+
+func _get_campaign_boost_multiplier() -> float:
+	if (
+		campaign_boost_enabled
+		and campaign_controls_enabled
+		and campaign_propulsion_enabled
+		and Input.is_action_pressed("campaign_boost")
+	):
+		return 1.85
+	return 1.0
+
+
 func get_active_weapon_name() -> String:
 
 	match active_weapon:
@@ -926,9 +986,12 @@ func get_active_weapon_name() -> String:
 func _unhandled_input(event: InputEvent) -> void:
 
 	if event.is_action_pressed("cycle_weapon") and not event.is_echo():
-		if not galaxy_map_open:
+		if campaign_controls_enabled and not galaxy_map_open:
 			cycle_weapon()
 		get_viewport().set_input_as_handled()
+		return
+
+	if not campaign_controls_enabled:
 		return
 
 	if not event.is_action_pressed("open_galaxy_map"):

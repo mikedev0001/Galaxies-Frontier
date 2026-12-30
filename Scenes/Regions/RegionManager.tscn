@@ -1,0 +1,31 @@
+[gd_scene load_steps=5 format=3]
+
+[ext_resource type="Script" path="res://Scripts/Regions/RegionManager.gd" id="1_manager"]
+[ext_resource type="Resource" path="res://Scenes/Regions/EnemyPletoRegion.tres" id="2_pleto"]
+[ext_resource type="Resource" path="res://Scenes/Regions/EnemyExodiseRegion.tres" id="3_exodise"]
+[ext_resource type="Resource" path="res://Scenes/Regions/EnemyMetchRegion.tres" id="4_metch"]
+
+[node name="RegionManager" type="Node"]
+script = ExtResource("1_manager")
+region_definitions = Array[ExtResource("2_pleto")]([ExtResource("2_pleto"), ExtResource("3_exodise"), ExtResource("4_metch")])
+maximum_active_regions = 2
+activation_margin = 3600.0
+territory_generation_seed = 6419
+territory_cell_size = 120.0
+territory_maximum_samples = 300000
+territory_map_margin = 2400.0
+neutral_border_width = 650.0
+large_domain_warp_strength = 2200.0
+medium_domain_warp_strength = 650.0
+maximum_active_ships_galaxy = 36
+maximum_active_ships_region = 18
+reinforcement_interval = 45.0
+reinforcement_group_size = 3
+minimum_spawn_distance = 900.0
+maximum_spawn_distance = 7000.0
+enemy_response_radius = 4200.0
+regional_communication_range = 9000.0
+regional_alert_duration = 120.0
+alerted_reinforcement_interval_multiplier = 0.65
+alerted_extra_patrol_groups = 1
+debug_regions = false

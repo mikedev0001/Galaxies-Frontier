@@ -46,6 +46,8 @@ func update_detection() -> void:
 
 	var target_groups: Array[String] = [
 		"exploration_objects",
+		"campaign_objectives",
+		"campaign_enemy_ships",
 		"enemy_ships",
 		"enemy_motherships",
 		"interception_ships",
@@ -76,7 +78,11 @@ func update_detection() -> void:
 
 			var contact_type: String = "asteroid"
 
-			if target.is_in_group("enemy_motherships"):
+			if target.is_in_group("campaign_objectives"):
+				contact_type = "objective"
+			elif target.is_in_group("campaign_enemy_ships"):
+				contact_type = "fighter"
+			elif target.is_in_group("enemy_motherships"):
 				contact_type = "mothership"
 			elif target.is_in_group("enemy_ships") or target.is_in_group("crimson_fighters"):
 				contact_type = "fighter"
@@ -89,7 +95,8 @@ func update_detection() -> void:
 				"target": target,
 				"distance": distance,
 				"position": target.global_position,
-				"type": contact_type
+				"type": contact_type,
+				"urgent": bool(target.get_meta("urgent", false))
 			}
 
 	detected_contacts = current_contacts

@@ -1,9 +1,11 @@
 
 extends Node2D
 
+signal shot_fired(world_position: Vector2)
+
 # ============================================================
 # CRIMSON FIGHTER - INDEPENDENT WEAPON SYSTEM
-# Existing player bullet scene. No bullet script modifications.
+# Uses the shared bullet scene for both player and campaign-friendly targets.
 # ============================================================
 
 @export_group("Projectile")
@@ -277,10 +279,16 @@ func spawn_bullet(
 	bullet.set("lifetime", bullet_lifetime)
 	bullet.set_meta("enemy_projectile", true)
 
-	# Configure collision detection against the player.
+	# Physics collisions are used for the player. Campaign fleet ships are
+	# visual targets without physics bodies, so their projectile resolves on arrival.
 	if player is CollisionObject2D:
 		var player_collision: CollisionObject2D = player as CollisionObject2D
 		bullet.collision_mask = player_collision.collision_layer
+	elif player is Node2D and player.is_in_group("campaign_friendly_ships"):
+		bullet.set("campaign_target", player)
+		bullet.collision_mask = 0
+		bullet.modulate = Color("#FF304F")
+		bullet.add_to_group("campaign_enemy_projectiles")
 	else:
 		bullet.free()
 		return false
@@ -302,6 +310,7 @@ func spawn_bullet(
 		_on_bullet_hit_player.bind(bullet)
 	)
 
+	shot_fired.emit(muzzle.global_position)
 	return true
 
 

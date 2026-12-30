@@ -248,6 +248,12 @@ func draw_contacts(center: Vector2, radius: float) -> void:
 		)
 
 		match contact_type:
+			"objective":
+				draw_objective_marker(
+					marker_position,
+					bool(contact.get("urgent", false))
+				)
+
 			"mothership":
 				draw_mothership_marker(marker_position)
 
@@ -263,6 +269,20 @@ func draw_contacts(center: Vector2, radius: float) -> void:
 
 func draw_asteroid_marker(position: Vector2) -> void:
 	draw_circle(position, 3.0, asteroid_color)
+
+
+func draw_objective_marker(position: Vector2, urgent: bool) -> void:
+	var marker_color: Color = Color("#FF304F") if urgent else Color("#55DDF2")
+	draw_colored_polygon(
+		PackedVector2Array([
+			position + Vector2(0.0, -5.5),
+			position + Vector2(5.0, 0.0),
+			position + Vector2(0.0, 5.5),
+			position + Vector2(-5.0, 0.0)
+		]),
+		marker_color
+	)
+	draw_arc(position, 8.0, 0.0, TAU, 20, Color(marker_color, 0.7), 1.0)
 
 
 func draw_interceptor_marker(position: Vector2) -> void:

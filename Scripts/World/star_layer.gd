@@ -35,6 +35,8 @@ extends Node2D
 
 var star_material: ShaderMaterial
 var current_camera: Camera2D
+var warp_strength: float = 0.0
+var warp_direction: Vector2 = Vector2.UP
 
 
 const STAR_SHADER: String = """
@@ -60,6 +62,8 @@ uniform float foreground_brightness = 0.8;
 
 uniform float twinkle_strength = 0.08;
 uniform float twinkle_speed = 0.65;
+uniform float warp_strength = 0.0;
+uniform vec2 warp_direction = vec2(0.0, -1.0);
 
 uniform float distant_parallax = 0.12;
 uniform float medium_parallax = 0.35;
@@ -97,7 +101,9 @@ vec3 star_layer(
     float radius,
     float brightness,
     float seed_offset,
-    float twinkle
+    float twinkle,
+    vec2 trail_direction,
+    float warp
 ) {
     vec2 grid = world_position / cell_size;
     vec2 cell = floor(grid);
@@ -124,9 +130,8 @@ vec3 star_layer(
                 neighbor + random_position
             ) * cell_size;
 
-            float distance_to_star = length(
-                world_position - star_position
-            );
+            vec2 relative_position = world_position - star_position;
+            float distance_to_star = length(relative_position);
 
             float random_size = mix(
                 0.65,
@@ -142,6 +147,22 @@ vec3 star_layer(
                 actual_radius + 0.15,
                 distance_to_star
             );
+            vec2 trail_axis = normalize(trail_direction);
+            float trail_length = cell_size * 0.22 * warp;
+            float trail_offset = clamp(
+                dot(relative_position, trail_axis),
+                0.0,
+                trail_length
+            );
+            float trail_distance = length(
+                relative_position - trail_axis * trail_offset
+            );
+            float trail = 1.0 - smoothstep(
+                actual_radius * 0.45,
+                actual_radius + 0.15,
+                trail_distance
+            );
+            core = max(core, trail * warp * 0.72);
 
             float phase = random_value * 6.28318;
 
@@ -189,7 +210,9 @@ void fragment() {
         distant_size,
         distant_brightness,
         11.0,
-        twinkle_strength * 0.35
+        twinkle_strength * 0.35,
+        warp_direction,
+        warp_strength
     );
 
     vec3 middle_stars = star_layer(
@@ -199,7 +222,9 @@ void fragment() {
         medium_size,
         medium_brightness,
         47.0,
-        twinkle_strength
+        twinkle_strength,
+        warp_direction,
+        warp_strength
     );
 
     vec3 near_stars = star_layer(
@@ -209,7 +234,9 @@ void fragment() {
         foreground_size,
         foreground_brightness,
         91.0,
-        twinkle_strength * 1.3
+        twinkle_strength * 1.3,
+        warp_direction,
+        warp_strength
     );
 
     vec3 final_color = far_stars + middle_stars + near_stars;
@@ -261,6 +288,8 @@ func create_star_material() -> void:
 
     star_material.set_shader_parameter("twinkle_strength", twinkle_strength)
     star_material.set_shader_parameter("twinkle_speed", twinkle_speed)
+    star_material.set_shader_parameter("warp_strength", warp_strength)
+    star_material.set_shader_parameter("warp_direction", warp_direction)
 
     star_material.set_shader_parameter("distant_parallax", distant_parallax)
     star_material.set_shader_parameter("medium_parallax", medium_parallax)
@@ -296,6 +325,16 @@ func update_starfield() -> void:
     )
 
     queue_redraw()
+
+
+func set_warp_effect(strength: float, direction: Vector2) -> void:
+    warp_strength = clampf(strength, 0.0, 1.0)
+    if direction.length_squared() > 0.001:
+        warp_direction = direction.normalized()
+    if star_material != null:
+        star_material.set_shader_parameter("warp_strength", warp_strength)
+        star_material.set_shader_parameter("warp_direction", warp_direction)
+        queue_redraw()
 
 
 func _draw() -> void:

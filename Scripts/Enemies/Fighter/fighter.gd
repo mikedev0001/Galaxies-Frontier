@@ -174,8 +174,6 @@ func update_combat(delta: float) -> void:
 	var distance: float = global_position.distance_to(last_known_target_position)
 	var direction: Vector2 = global_position.direction_to(last_known_target_position)
 
-	face_position(last_known_target_position, delta)
-
 	if distance > firing_range:
 		current_state = FighterState.ENGAGE
 	else:
@@ -189,6 +187,10 @@ func update_combat(delta: float) -> void:
 		desired_direction = -direction
 
 	move_in_direction(desired_direction, delta)
+	if velocity.length_squared() > 25.0:
+		face_direction(velocity.normalized(), delta)
+	else:
+		face_position(last_known_target_position, delta)
 
 
 # ------------------------------------------------------------

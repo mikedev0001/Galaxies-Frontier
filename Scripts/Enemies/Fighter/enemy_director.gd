@@ -22,12 +22,18 @@ var _rng := RandomNumberGenerator.new()
 
 
 func _ready() -> void:
+	add_to_group("enemy_director")
 	_rng.randomize()
 	_spawn_timer = initial_spawn_delay
 	if enemy_scene == null:
 		push_error("ENEMY DIRECTOR: Enemy scene is not assigned.")
 		set_process(false)
 		return
+	var region_manager := get_node_or_null("/root/RegionManager")
+	if is_instance_valid(region_manager):
+		var definitions: Variant = region_manager.get("region_definitions")
+		if definitions is Array and not definitions.is_empty():
+			set_process(false)
 	_find_player()
 
 
@@ -63,6 +69,17 @@ func _spawn_enemy() -> bool:
 	if spawn_position == Vector2.INF:
 		push_warning("ENEMY DIRECTOR: Could not find a safe spawn position.")
 		return false
+	return spawn_regional_enemy(spawn_position, "")
+
+
+func spawn_regional_enemy(spawn_position: Vector2, region_id: String) -> bool:
+	if not is_finite(spawn_position.x) or not is_finite(spawn_position.y):
+		return false
+	_remove_destroyed_enemies()
+	if active_enemies.size() >= maximum_enemies:
+		return false
+	if not _is_spawn_position_clear(spawn_position):
+		return false
 
 	var instance := enemy_scene.instantiate()
 	if not is_instance_valid(instance):
@@ -80,11 +97,31 @@ func _spawn_enemy() -> bool:
 		push_error("ENEMY DIRECTOR: Current scene is unavailable.")
 		return false
 
+	enemy.position = spawn_position
+	if not region_id.is_empty():
+		enemy.add_to_group("regional_enemy_units")
+		enemy.set_meta("region_id", region_id)
+		enemy.set_meta("faction_id", "enemy")
 	current_scene.add_child(enemy)
-	enemy.global_position = spawn_position
+	if enemy.has_method("set_regional_patrol_center"):
+		enemy.call("set_regional_patrol_center", spawn_position)
 	active_enemies.append(enemy)
-	print("ENEMY DIRECTOR: Spawned independent hostile ", enemy.name)
+	if region_id.is_empty():
+		print("ENEMY DIRECTOR: Spawned independent hostile ", enemy.name)
 	return true
+
+
+func despawn_region_enemies(region_id: String) -> void:
+	for index in range(active_enemies.size() - 1, -1, -1):
+		var enemy := active_enemies[index]
+		if not is_instance_valid(enemy):
+			active_enemies.remove_at(index)
+			continue
+		if str(enemy.get_meta("region_id", "")) != region_id:
+			continue
+		enemy.remove_from_group("regional_enemy_units")
+		active_enemies.remove_at(index)
+		enemy.queue_free()
 
 
 func _get_spawn_position() -> Vector2:

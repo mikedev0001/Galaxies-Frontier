@@ -1,6 +1,8 @@
 
 extends Node2D
 
+signal shot_fired(world_position: Vector2)
+
 # =========================================================
 # GALACTIC FRONTIER - PLAYER MACHINE GUN
 # + WEAPON SELECTION SUPPORT
@@ -163,4 +165,5 @@ func fire_bullet() -> bool:
 		muzzle_flash.restart()
 		muzzle_flash.emitting = true
 
+	shot_fired.emit(muzzle.global_position)
 	return true

@@ -1,11 +1,18 @@
 extends Node
 
+signal profile_initialized(success: bool, message: String)
+
 const SAVE_VERSION: int = 1
 const SAVE_PATH_TEMPLATE: String = "user://save_slot_%d.cfg"
 const SAVE_SLOT_COUNT: int = 3
 
 
 func _ready() -> void:
+	if bool(get_tree().root.get_meta("chapter_one_mode", false)):
+		set_process(false)
+		set_process_input(false)
+		return
+
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	call_deferred("_initialize_selected_profile")
 
@@ -81,6 +88,15 @@ func save_active_slot() -> bool:
 	config.set_value("exploration", "discovered_planets", ExplorationDatabase.discovered_planets)
 	config.set_value("exploration", "waypoints", ExplorationDatabase.waypoints)
 	config.set_value("exploration", "next_waypoint_number", ExplorationDatabase.next_waypoint_number)
+	var region_manager := get_node_or_null("/root/RegionManager")
+	if not is_instance_valid(region_manager) or not region_manager.has_method("get_persistent_state"):
+		push_error("SAVE GAME: RegionManager is unavailable; profile was not written.")
+		return false
+	config.set_value(
+		"regions",
+		"regional_control",
+		region_manager.call("get_persistent_state")
+	)
 
 	var error: Error = config.save(save_path)
 	if error != OK:
@@ -96,28 +112,50 @@ func _initialize_selected_profile() -> void:
 	var slot_index: int = _get_active_slot()
 	var save_path: String = _get_slot_path(slot_index)
 	if save_path.is_empty():
+		profile_initialized.emit(false, "NO SAVE PROFILE SELECTED")
 		return
 
 	if not FileAccess.file_exists(save_path):
 		Economy.reset_for_new_game()
 		ExplorationDatabase.reset_for_new_game()
+		var region_manager := get_node_or_null("/root/RegionManager")
+		if is_instance_valid(region_manager) and region_manager.has_method("reset_for_new_game"):
+			region_manager.call("reset_for_new_game")
+		else:
+			push_error("SAVE GAME: RegionManager is unavailable for new profile initialization.")
+			profile_initialized.emit(false, "REGIONAL CONTROL COULD NOT BE INITIALIZED")
+			return
+		profile_initialized.emit(true, "NEW PILOT PROFILE READY")
 		return
 
 	var config := ConfigFile.new()
 	var error: Error = config.load(save_path)
 	if error != OK or not _is_valid_save(config):
 		push_error("SAVE GAME: Profile %02d is unreadable or has an unsupported format." % slot_index)
+		profile_initialized.emit(false, "SAVE PROFILE COULD NOT BE LOADED")
 		return
 
 	var player: CharacterBody2D = _get_player()
 	if player == null:
 		push_error("SAVE GAME: Could not restore profile; player ship was not found.")
+		profile_initialized.emit(false, "PLAYER SHIP COULD NOT BE INITIALIZED")
 		return
 
 	_restore_economy(config)
 	_restore_exploration(config)
 	_restore_player(config, player)
+	var region_manager := get_node_or_null("/root/RegionManager")
+	if is_instance_valid(region_manager) and region_manager.has_method("restore_persistent_state"):
+		region_manager.call(
+			"restore_persistent_state",
+			config.get_value("regions", "regional_control", {})
+		)
+	else:
+		push_error("SAVE GAME: RegionManager is unavailable; regional state could not be restored.")
+		profile_initialized.emit(false, "REGIONAL CONTROL COULD NOT BE RESTORED")
+		return
 	print("GAME LOADED FROM SLOT %02d" % slot_index)
+	profile_initialized.emit(true, "SAVE PROFILE LOADED")
 
 
 func _restore_economy(config: ConfigFile) -> void:

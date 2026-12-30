@@ -34,6 +34,15 @@ const VIOLET := Color("#B39BEA")
 @export var show_stars: bool = true
 @export var show_grid: bool = false
 
+@export_group("Territory Visuals")
+@export_range(0.0, 0.35, 0.005) var territory_fill_opacity: float = 0.11
+@export_range(0.5, 3.0, 0.1) var territory_border_width: float = 1.25
+@export_range(0.0, 1.0, 0.01) var territory_glow_strength: float = 0.32
+@export_range(0.0, 0.2, 0.005) var territory_texture_opacity: float = 0.035
+@export var territory_scan_enabled: bool = true
+@export_range(0.001, 0.2, 0.001) var territory_scan_speed: float = 0.035
+@export_range(0.0, 0.2, 0.005) var territory_scan_opacity: float = 0.035
+
 @export_group("Hologram / CRT Presentation")
 @export var transparent_background: bool = true
 @export_range(0.0, 1.0, 0.01) var backdrop_opacity: float = 0.20
@@ -59,6 +68,12 @@ var player: Node2D
 var player_spawn_position := Vector2.ZERO
 var player_spawn_position_captured := false
 var planets: Array[Dictionary] = []
+var regions: Array[Dictionary] = []
+var region_color_transitions: Dictionary = {}
+var territory_borders: Array[Dictionary] = []
+var contested_frontiers: Array[PackedVector2Array] = []
+var region_texture_segments: Dictionary = {}
+var region_scan_segments: Dictionary = {}
 var live_planet_positions: Dictionary = {}
 var live_planet_visuals: Dictionary = {}
 var waypoints: Array[Dictionary] = []
@@ -74,6 +89,8 @@ var show_planets := true
 var show_waypoints := true
 var show_player := true
 var show_route := true
+var show_threat_heatmap := false
+var show_military_markers := true
 var left_panel_open := true
 var right_panel_open := true
 var create_dialog: ConfirmationDialog
@@ -85,6 +102,8 @@ var hovered_id := ""
 var hit_cycle_signature := ""
 var hit_cycle_index := 0
 var hit_cycle_time := 0
+var hovered_region_id := ""
+var hovered_region_screen_position := Vector2.ZERO
 
 # Hit regions are rebuilt during _draw and used by _gui_input.
 var map_rect := Rect2()
@@ -100,6 +119,9 @@ var delete_rect := Rect2()
 var clear_rect := Rect2()
 var list_scroll := 0
 var presentation_time := 0.0
+var territory_scan_timer := 0.0
+var capture_notification := ""
+var capture_notification_until := 0
 
 # Sibling HUD visibility is captured every time the map opens and restored
 # exactly as it was when the map closes.
@@ -116,6 +138,8 @@ func _ready() -> void:
 	_build_dialogs()
 	_connect_database()
 	_refresh_data()
+	_connect_region_manager()
+	_refresh_region_data()
 	visible = start_open
 	is_open = start_open
 	if is_open:
@@ -131,6 +155,17 @@ func _process(delta: float) -> void:
 	if is_open:
 		_refresh_live_planet_positions()
 		presentation_time += delta
+		if territory_scan_enabled:
+			territory_scan_timer -= delta
+			if territory_scan_timer <= 0.0:
+				territory_scan_timer = 0.14
+				_update_territory_scan_segments()
+	if is_open and not region_color_transitions.is_empty():
+		var now := Time.get_ticks_msec()
+		for region_id in region_color_transitions.keys():
+			var transition: Dictionary = region_color_transitions[region_id]
+			if now - int(transition["started_at"]) >= int(transition["duration"]):
+				region_color_transitions.erase(region_id)
 		queue_redraw()
 
 func _notification(what: int) -> void:
@@ -182,6 +217,7 @@ func open_map() -> void:
 	_hide_sibling_hud()
 	_remove_centered_waypoints()
 	_refresh_data()
+	territory_scan_timer = 0.0
 	show_planets = true
 	_fit_planets_and_player()
 	grab_focus()
@@ -193,6 +229,7 @@ func close_map() -> void:
 		return
 	is_open = false
 	dragging = false
+	hovered_region_id = ""
 	visible = false
 	_restore_sibling_hud()
 	map_closed.emit()
@@ -370,6 +407,241 @@ func _on_database_changed() -> void:
 	_refresh_data()
 	queue_redraw()
 
+func _connect_region_manager() -> void:
+	var region_manager := get_node_or_null("/root/RegionManager")
+	if not is_instance_valid(region_manager):
+		return
+	if region_manager.has_signal("territories_changed"):
+		var callback := Callable(self, "_on_territories_changed")
+		if not region_manager.is_connected("territories_changed", callback):
+			region_manager.connect("territories_changed", callback)
+	if region_manager.has_signal("territory_captured"):
+		var capture_callback := Callable(self, "_on_territory_captured")
+		if not region_manager.is_connected("territory_captured", capture_callback):
+			region_manager.connect("territory_captured", capture_callback)
+
+func _on_territories_changed() -> void:
+	_refresh_region_data()
+	queue_redraw()
+
+func _on_territory_captured(
+	region_id: String,
+	previous_owner: String,
+	new_owner: String
+) -> void:
+	if previous_owner == new_owner:
+		return
+	region_color_transitions[region_id] = {
+		"from": _region_owner_tint(previous_owner),
+		"to": _region_owner_tint(new_owner),
+		"started_at": Time.get_ticks_msec(),
+		"duration": 3000
+	}
+	capture_notification = "%s // TERRITORY SECURED" % region_id.to_upper()
+	capture_notification_until = Time.get_ticks_msec() + 3000
+	queue_redraw()
+
+func _refresh_region_data() -> void:
+	var region_manager := get_node_or_null("/root/RegionManager")
+	if not is_instance_valid(region_manager) or not region_manager.has_method("get_regions"):
+		regions.clear()
+		territory_borders.clear()
+		contested_frontiers.clear()
+		return
+	var value: Variant = region_manager.call("get_regions")
+	regions.clear()
+	if value is Array:
+		for region in value:
+			if region is Dictionary:
+				regions.append(region)
+	if region_manager.has_method("get_territory_borders"):
+		var border_value: Variant = region_manager.call("get_territory_borders")
+		territory_borders.clear()
+		if border_value is Array:
+			for border in border_value:
+				if border is Dictionary:
+					territory_borders.append(border)
+	_build_region_texture_cache()
+	_build_contested_frontier_cache()
+	for region in regions:
+		var region_id := str(region.get("region_id", ""))
+		region["texture_segments"] = region_texture_segments.get(
+			region_id,
+			PackedVector2Array()
+		)
+	if selected_type == "region":
+		selected_record = _find_by_id(regions, str(selected_record.get("region_id", "")))
+		if selected_record.is_empty():
+			selected_type = ""
+			selected_record.clear()
+
+func _build_region_texture_cache() -> void:
+	if not region_texture_segments.is_empty():
+		return
+	var region_manager := get_node_or_null("/root/RegionManager")
+	if (
+		not is_instance_valid(region_manager)
+		or not region_manager.has_method("get_region_at_world_position")
+	):
+		return
+	var sample_step := maxf(
+		float(region_manager.get("territory_cell_size")) * 2.0,
+		300.0
+	)
+	var grid_spacing := sample_step * 10.0
+	for region in regions:
+		var region_id := str(region.get("region_id", ""))
+		var bounds: Rect2 = region.get("bounds", Rect2())
+		if not bounds.has_area():
+			continue
+		var segments := PackedVector2Array()
+		var first_y := ceilf(bounds.position.y / grid_spacing) * grid_spacing
+		var y := first_y
+		while y <= bounds.end.y:
+			var previous := Vector2.ZERO
+			var previous_inside := false
+			var x := bounds.position.x
+			while x <= bounds.end.x:
+				var point := Vector2(x, y)
+				var inside := str(region_manager.call(
+					"get_region_at_world_position",
+					point
+				)) == region_id
+				if inside and previous_inside:
+					segments.append(previous)
+					segments.append(point)
+				previous = point
+				previous_inside = inside
+				x += sample_step
+			y += grid_spacing
+
+		var first_x := ceilf(bounds.position.x / grid_spacing) * grid_spacing
+		var grid_x := first_x
+		while grid_x <= bounds.end.x:
+			var previous := Vector2.ZERO
+			var previous_inside := false
+			var grid_y := bounds.position.y
+			while grid_y <= bounds.end.y:
+				var point := Vector2(grid_x, grid_y)
+				var inside := str(region_manager.call(
+					"get_region_at_world_position",
+					point
+				)) == region_id
+				if inside and previous_inside:
+					segments.append(previous)
+					segments.append(point)
+				previous = point
+				previous_inside = inside
+				grid_y += sample_step
+			grid_x += grid_spacing
+		region_texture_segments[region_id] = segments
+
+
+func _build_contested_frontier_cache() -> void:
+	contested_frontiers.clear()
+	var regions_by_id: Dictionary = {}
+	for region in regions:
+		regions_by_id[str(region.get("region_id", ""))] = region
+	for border in territory_borders:
+		var owner_a := str(border.get("owner_a", ""))
+		var owner_b := str(border.get("owner_b", ""))
+		if owner_a.is_empty() or owner_b.is_empty() or "__neutral__" in [owner_a, owner_b]:
+			continue
+		var region_a: Dictionary = regions_by_id.get(owner_a, {})
+		var region_b: Dictionary = regions_by_id.get(owner_b, {})
+		if region_a.is_empty() or region_b.is_empty():
+			continue
+		if str(region_a.get("owner_faction", "")) == str(region_b.get("owner_faction", "")):
+			continue
+		var points: Variant = border.get("points", PackedVector2Array())
+		if not points is PackedVector2Array:
+			continue
+		var activity_a: Variant = region_a.get("military_activity", [])
+		var activity_b: Variant = region_b.get("military_activity", [])
+		var frontier_distance := maxf(
+			float(region_a.get("activity_cell_size", 2200.0)),
+			float(region_b.get("activity_cell_size", 2200.0))
+		) * 1.5
+		for index in range(0, points.size(), 2):
+			var first: Vector2 = points[index]
+			var second: Vector2 = points[index + 1]
+			if (
+				_has_actual_activity_near_frontier(
+					activity_a,
+					first,
+					second,
+					frontier_distance
+				)
+				or _has_actual_activity_near_frontier(
+					activity_b,
+					first,
+					second,
+					frontier_distance
+				)
+			):
+				contested_frontiers.append(PackedVector2Array([first, second]))
+
+
+func _has_actual_activity_near_frontier(
+	activity: Variant,
+	first: Vector2,
+	second: Vector2,
+	maximum_distance: float
+) -> bool:
+	if not activity is Array:
+		return false
+	for cell in activity:
+		if not cell is Dictionary or bool(cell.get("estimated", false)):
+			continue
+		if int(cell.get("count", 0)) <= 0:
+			continue
+		var position: Variant = cell.get("position", null)
+		if not position is Vector2:
+			continue
+		var nearest := Geometry2D.get_closest_point_to_segment(
+			position,
+			first,
+			second
+		)
+		if position.distance_squared_to(nearest) <= maximum_distance * maximum_distance:
+			return true
+	return false
+
+func _update_territory_scan_segments() -> void:
+	region_scan_segments.clear()
+	var region_manager := get_node_or_null("/root/RegionManager")
+	if (
+		not is_instance_valid(region_manager)
+		or not region_manager.has_method("get_region_at_world_position")
+	):
+		return
+	for region in regions:
+		var region_id := str(region.get("region_id", ""))
+		var bounds: Rect2 = region.get("bounds", Rect2())
+		if not bounds.has_area():
+			continue
+		var scan_y := bounds.position.y + fposmod(
+			presentation_time * territory_scan_speed,
+			1.0
+		) * bounds.size.y
+		var sample_count := clampi(ceili(bounds.size.x / 250.0), 16, 160)
+		var step := bounds.size.x / float(sample_count)
+		var segments := PackedVector2Array()
+		var previous := Vector2.ZERO
+		var previous_inside := false
+		for index in range(sample_count + 1):
+			var point := Vector2(bounds.position.x + float(index) * step, scan_y)
+			var inside := str(region_manager.call(
+				"get_region_at_world_position",
+				point
+			)) == region_id
+			if inside and previous_inside:
+				segments.append(previous)
+				segments.append(point)
+			previous = point
+			previous_inside = inside
+		region_scan_segments[region_id] = segments
+
 func _refresh_data() -> void:
 	if not is_instance_valid(database):
 		database = get_node_or_null(DB_PATH)
@@ -401,6 +673,8 @@ func _refresh_data() -> void:
 		if selected_record.is_empty():
 			selected_type = ""
 			selected_record.clear()
+	elif selected_type == "region":
+		_refresh_region_data()
 
 func _refresh_live_planet_positions() -> void:
 	live_planet_positions.clear()
@@ -423,7 +697,7 @@ func _refresh_live_planet_positions() -> void:
 
 func _find_by_id(records: Array[Dictionary], item_id: String) -> Dictionary:
 	for record in records:
-		if str(record.get("id", "")) == item_id:
+		if str(record.get("id", record.get("region_id", ""))) == item_id:
 			return record
 	return {}
 
@@ -475,6 +749,21 @@ func _draw_header(s: Vector2) -> void:
 	draw_circle(Vector2(s.x - 166, 21), 3, GREEN)
 	draw_string(ThemeDB.fallback_font, Vector2(s.x - 154, 24), "NAVIGATION ONLINE", HORIZONTAL_ALIGNMENT_LEFT, -1, 9, GREEN)
 	draw_string(ThemeDB.fallback_font, Vector2(s.x - 22, 24), "M  CLOSE", HORIZONTAL_ALIGNMENT_RIGHT, -1, 9, MUTED)
+	if Time.get_ticks_msec() < capture_notification_until:
+		var notification_alpha := clampf(
+			float(capture_notification_until - Time.get_ticks_msec()) / 450.0,
+			0.0,
+			1.0
+		)
+		draw_string(
+			ThemeDB.fallback_font,
+			Vector2(s.x * 0.5, 40),
+			capture_notification,
+			HORIZONTAL_ALIGNMENT_CENTER,
+			420.0,
+			9,
+			Color(ICE, notification_alpha)
+		)
 
 func _layout(s: Vector2) -> void:
 	var left_w := 218.0 if left_panel_open else 0.0
@@ -490,6 +779,7 @@ func _draw_map(s: Vector2) -> void:
 	if show_grid:
 		_draw_grid(map_rect)
 	_draw_sector_marks(map_rect)
+	_draw_regions()
 	if show_route:
 		_draw_route(map_rect)
 	if show_planets:
@@ -501,6 +791,8 @@ func _draw_map(s: Vector2) -> void:
 	if show_player and is_instance_valid(player):
 		_draw_player(player.global_position, player.global_rotation)
 	_draw_map_controls(s)
+	_draw_region_legend()
+	_draw_region_hover_tooltip()
 
 func _world_to_screen(world: Vector2) -> Vector2:
 	return map_rect.get_center() + (world - map_center) * zoom
@@ -509,6 +801,9 @@ func _screen_to_world(screen: Vector2) -> Vector2:
 	return map_center + (screen - map_rect.get_center()) / zoom
 
 func _record_position(record: Dictionary) -> Vector2:
+	var center: Variant = record.get("center", null)
+	if center is Vector2:
+		return center
 	if record.has("class"):
 		var planet_position: Variant = live_planet_positions.get(
 			str(record.get("id", "")),
@@ -736,6 +1031,488 @@ func _draw_player(world: Vector2, rotation_value: float) -> void:
 	draw_circle(p, 9, Color(GREEN, 0.055))
 	draw_colored_polygon(pts, GREEN)
 
+func _draw_regions() -> void:
+	for region in regions:
+		var mesh: Variant = region.get("mesh", null)
+		var region_id := str(region.get("region_id", ""))
+		var tint := _region_display_tint(region_id, str(region.get("owner_faction", "")))
+		if mesh is ArrayMesh and mesh.get_surface_count() > 0:
+			var map_transform := Transform2D(
+				Vector2(zoom, 0.0),
+				Vector2(0.0, zoom),
+				map_rect.get_center() - map_center * zoom
+			)
+			draw_mesh(mesh, null, map_transform, Color(tint, territory_fill_opacity))
+			if show_threat_heatmap:
+				var threat_color := _threat_color(
+					str(region.get("threat_level", "LOW"))
+				)
+				var threat_alpha := clampf(
+					float(region.get("threat_score", 0.0)) / 30.0,
+					0.025,
+					0.19
+				)
+				draw_mesh(
+					mesh,
+					null,
+					map_transform,
+					Color(threat_color, threat_alpha)
+				)
+
+		if show_threat_heatmap:
+			_draw_regional_activity_cells(region)
+
+		var texture_segments: Variant = region.get("texture_segments", PackedVector2Array())
+		if texture_segments is PackedVector2Array and territory_texture_opacity > 0.0:
+			for index in range(0, texture_segments.size(), 2):
+				var first := _world_to_screen(texture_segments[index])
+				var second := _world_to_screen(texture_segments[index + 1])
+				draw_line(
+					first,
+					second,
+					Color(tint, territory_texture_opacity),
+					0.75,
+					true
+				)
+
+		var scan_segments: Variant = region_scan_segments.get(region_id, PackedVector2Array())
+		if scan_segments is PackedVector2Array and territory_scan_opacity > 0.0:
+			var scan_points := PackedVector2Array()
+			for point in scan_segments:
+				scan_points.append(_world_to_screen(point))
+			if scan_points.size() >= 2:
+				draw_multiline(
+					scan_points,
+					Color(tint.lightened(0.16), territory_scan_opacity),
+					1.0,
+					true
+				)
+
+	for border in territory_borders:
+		var owner_a := str(border.get("owner_a", ""))
+		var owner_b := str(border.get("owner_b", ""))
+		var tint_a := _tint_for_region_id(owner_a)
+		var tint_b := _tint_for_region_id(owner_b)
+		var tint := tint_a.lerp(tint_b, 0.5)
+		var selected := (
+			selected_type == "region"
+			and str(selected_record.get("region_id", "")) in [owner_a, owner_b]
+		)
+		var border_is_faction_frontier := tint_a != tint_b and owner_a != "__neutral__" and owner_b != "__neutral__"
+		var capture_pulse := maxf(
+			_capture_transition_strength(owner_a),
+			_capture_transition_strength(owner_b)
+		)
+		var points: Variant = border.get("points", PackedVector2Array())
+		if not points is PackedVector2Array:
+			continue
+		for index in range(0, points.size(), 2):
+			var first := _world_to_screen(points[index])
+			var second := _world_to_screen(points[index + 1])
+			if not map_rect.grow(2.0).has_point(first) and not map_rect.grow(2.0).has_point(second):
+				continue
+			var frontier_emphasis := 1.45 if border_is_faction_frontier else 1.0
+			var glow_alpha := territory_glow_strength * (
+				0.08 + 0.05 * frontier_emphasis + capture_pulse * 0.16
+			)
+			if selected:
+				glow_alpha *= 1.5
+			draw_line(
+				first,
+				second,
+				Color(tint, glow_alpha),
+				territory_border_width + 4.0,
+				true
+			)
+			draw_line(
+				first,
+				second,
+				Color(tint.lightened(capture_pulse * 0.35), 0.78 + capture_pulse * 0.18 if selected else 0.62 + capture_pulse * 0.25),
+				territory_border_width * (1.35 if selected or border_is_faction_frontier else 1.0),
+				true
+			)
+			if capture_pulse > 0.0:
+				draw_line(
+					first,
+					second,
+					Color(ICE, capture_pulse * 0.52),
+					territory_border_width + 0.7,
+					true
+				)
+
+	for frontier in contested_frontiers:
+		if frontier.size() < 2:
+			continue
+		var first := _world_to_screen(frontier[0])
+		var second := _world_to_screen(frontier[1])
+		if not map_rect.grow(4.0).has_point(first) and not map_rect.grow(4.0).has_point(second):
+			continue
+		var pulse := 0.55 + 0.35 * sin(presentation_time * 4.0)
+		draw_line(first, second, Color(AMBER, pulse * 0.24), 4.0, true)
+		draw_line(first, second, Color(AMBER, pulse), 1.7, true)
+
+	_draw_region_labels()
+	if show_military_markers:
+		for region in regions:
+			_draw_region_military_markers(region)
+
+
+func _draw_region_labels() -> void:
+	var ordered_regions := regions.duplicate()
+	ordered_regions.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+		var a_id := str(a.get("region_id", ""))
+		var b_id := str(b.get("region_id", ""))
+		var a_priority := (
+			2
+			if a_id == hovered_region_id
+			else 1
+			if selected_type == "region"
+			and a_id == str(selected_record.get("region_id", ""))
+			else 0
+		)
+		var b_priority := (
+			2
+			if b_id == hovered_region_id
+			else 1
+			if selected_type == "region"
+			and b_id == str(selected_record.get("region_id", ""))
+			else 0
+		)
+		return a_priority > b_priority
+	)
+	var occupied_labels: Array[Rect2] = []
+	for region in ordered_regions:
+		var region_id := str(region.get("region_id", ""))
+		var tint := _region_display_tint(region_id, str(region.get("owner_faction", "")))
+		var label_position := _world_to_screen(
+			region.get("label_position", region.get("center", Vector2.ZERO))
+		)
+		if not map_rect.grow(70.0).has_point(label_position):
+			continue
+		var region_name := str(region.get("name", "UNKNOWN REGION"))
+		var owner_label := _region_control_label(
+			str(region.get("owner_faction", ""))
+		)
+		var width := maxf(
+			ThemeDB.fallback_font.get_string_size(
+				region_name,
+				HORIZONTAL_ALIGNMENT_LEFT,
+				-1,
+				9
+			).x,
+			ThemeDB.fallback_font.get_string_size(
+				owner_label,
+				HORIZONTAL_ALIGNMENT_LEFT,
+				-1,
+				7
+			).x
+		)
+		var box_size := Vector2(width + 10.0, 25.0)
+		var offsets := [
+			Vector2(0.0, -20.0),
+			Vector2(0.0, 26.0),
+			Vector2(50.0, 0.0),
+			Vector2(-50.0, 0.0)
+		]
+		var chosen_rect := Rect2()
+		for offset in offsets:
+			var candidate := Rect2(
+				label_position + offset - Vector2(box_size.x * 0.5, 12.0),
+				box_size
+			)
+			candidate = candidate.grow(2.0)
+			if not map_rect.encloses(candidate):
+				continue
+			var overlaps := false
+			for occupied in occupied_labels:
+				if occupied.intersects(candidate):
+					overlaps = true
+					break
+			if not overlaps:
+				chosen_rect = candidate
+				break
+		if chosen_rect.size == Vector2.ZERO:
+			continue
+		occupied_labels.append(chosen_rect)
+		var selected := (
+			selected_type == "region"
+			and region_id == str(selected_record.get("region_id", ""))
+		)
+		var hovered := region_id == hovered_region_id
+		var label_origin := Vector2(
+			chosen_rect.position.x + 2.0,
+			chosen_rect.position.y + 12.0
+		)
+		draw_rect(chosen_rect, Color(BG, 0.55))
+		draw_string(
+			ThemeDB.fallback_font,
+			label_origin,
+			region_name,
+			HORIZONTAL_ALIGNMENT_CENTER,
+			chosen_rect.size.x - 4.0,
+			9,
+			Color(tint, 1.0 if selected or hovered else 0.88)
+		)
+		draw_string(
+			ThemeDB.fallback_font,
+			label_origin + Vector2(0.0, 11.0),
+			owner_label,
+			HORIZONTAL_ALIGNMENT_CENTER,
+			chosen_rect.size.x - 4.0,
+			7,
+			Color(tint, 0.9 if selected or hovered else 0.7)
+		)
+
+
+func _draw_region_military_markers(region: Dictionary) -> void:
+	var command_position: Variant = region.get(
+		"mothership_position",
+		region.get("center", null)
+	)
+	if command_position is Vector2:
+		var marker := _world_to_screen(command_position)
+		if map_rect.grow(12.0).has_point(marker):
+			var command_status := str(region.get("mothership_status", "VIRTUAL"))
+			if command_status == "DESTROYED":
+				draw_line(marker + Vector2(-5, -5), marker + Vector2(5, 5), ICE, 1.8)
+				draw_line(marker + Vector2(-5, 5), marker + Vector2(5, -5), ICE, 1.8)
+			else:
+				var status_color := RED if command_status == "ONLINE" else AMBER
+				draw_circle(marker, 6.0, Color(status_color, 0.18))
+				draw_arc(marker, 5.0, 0.0, TAU, 20, status_color, 1.5)
+				draw_string(
+					ThemeDB.fallback_font,
+					marker + Vector2(-3.0, 3.0),
+					"M",
+					HORIZONTAL_ALIGNMENT_LEFT,
+					-1.0,
+					7,
+					status_color
+				)
+			var alert_state := str(region.get("alert_state", "NORMAL"))
+			if alert_state in ["UNDER_ATTACK", "COMMAND_THREATENED"]:
+				var pulse := 0.6 + 0.4 * sin(presentation_time * 5.0)
+				draw_arc(
+					marker,
+					10.0 + pulse * 2.0,
+					0.0,
+					TAU,
+					24,
+					Color(AMBER, pulse),
+					1.5
+				)
+
+	var installations: Variant = region.get("installations", [])
+	if not installations is Array:
+		return
+	for installation in installations:
+		if not installation is Dictionary:
+			continue
+		if str(installation.get("installation_type", "")) == "mothership_command":
+			continue
+		var position: Variant = installation.get("world_position", null)
+		if not position is Vector2:
+			continue
+		var point := _world_to_screen(position)
+		if not map_rect.grow(10.0).has_point(point):
+			continue
+		var status := str(installation.get("operational_status", "offline")).to_lower()
+		var color := (
+			RED
+			if status == "destroyed"
+			else AMBER
+			if status == "damaged"
+			else ICE
+			if status == "operational"
+			else DIM
+		)
+		var diamond := PackedVector2Array([
+			point + Vector2(0.0, -4.5),
+			point + Vector2(4.5, 0.0),
+			point + Vector2(0.0, 4.5),
+			point + Vector2(-4.5, 0.0)
+		])
+		draw_colored_polygon(diamond, Color(color, 0.85))
+		if hovered_region_id == str(region.get("region_id", "")) or (
+			selected_type == "region"
+			and str(selected_record.get("region_id", ""))
+			== str(region.get("region_id", ""))
+		):
+			_draw_label(
+				point + Vector2(7.0, 8.0),
+				str(installation.get("display_name", "Installation")),
+				color,
+				false
+			)
+
+
+func _draw_regional_activity_cells(region: Dictionary) -> void:
+	var activity: Variant = region.get("military_activity", [])
+	if not activity is Array:
+		return
+	for cell in activity:
+		if not cell is Dictionary:
+			continue
+		var position: Variant = cell.get("position", null)
+		if not position is Vector2:
+			continue
+		var point := _world_to_screen(position)
+		if not map_rect.has_point(point):
+			continue
+		var estimated := bool(cell.get("estimated", false))
+		var status := str(cell.get("status", "PATROL"))
+		var tint := (
+			MUTED
+			if estimated
+			else RED
+			if status == "ENGAGED"
+			else AMBER
+		)
+		var intensity := clampf(float(cell.get("intensity", 0.0)), 0.0, 1.0)
+		var pulse := 0.86 + 0.14 * sin(presentation_time * 3.0) if status == "ENGAGED" else 1.0
+		var cell_size := float(region.get("activity_cell_size", 2200.0))
+		var size := clampf(cell_size * zoom, 5.0, 28.0)
+		var alpha := (0.24 + intensity * 0.52) * pulse
+		if estimated:
+			alpha *= 0.72
+		draw_rect(
+			Rect2(point - Vector2.ONE * size * 0.5, Vector2.ONE * size),
+			Color(tint, alpha)
+		)
+		if estimated:
+			draw_rect(
+				Rect2(point - Vector2.ONE * size * 0.5, Vector2.ONE * size),
+				Color(tint, 0.75),
+				false,
+				1.0
+			)
+
+func _capture_transition_strength(region_id: String) -> float:
+	var transition: Variant = region_color_transitions.get(region_id, null)
+	if not transition is Dictionary:
+		return 0.0
+	var duration := maxf(float(transition["duration"]), 1.0)
+	var progress := clampf(
+		float(Time.get_ticks_msec() - int(transition["started_at"])) / duration,
+		0.0,
+		1.0
+	)
+	return sin(progress * PI)
+
+func _region_owner_tint(owner: String) -> Color:
+	if owner == "enemy":
+		return RED
+	if owner == "player":
+		return ICE
+	return VIOLET
+
+func _threat_color(threat_level: String) -> Color:
+	match threat_level:
+		"CRITICAL", "SEVERE":
+			return RED
+		"HIGH":
+			return Color("#F08C62")
+		"MODERATE":
+			return AMBER
+		_:
+			return GREEN
+
+func _region_display_tint(region_id: String, owner: String) -> Color:
+	var transition: Variant = region_color_transitions.get(region_id, null)
+	if not transition is Dictionary:
+		return _region_owner_tint(owner)
+	var duration := maxf(float(transition["duration"]), 1.0)
+	var elapsed := float(Time.get_ticks_msec() - int(transition["started_at"]))
+	var from_tint: Color = transition["from"]
+	var to_tint: Color = transition["to"]
+	return from_tint.lerp(to_tint, clampf(elapsed / duration, 0.0, 1.0))
+
+func _tint_for_region_id(region_id: String) -> Color:
+	if region_id == "__neutral__":
+		return Color("#625D78")
+	for region in regions:
+		if str(region.get("region_id", "")) == region_id:
+			return _region_display_tint(
+				region_id,
+				str(region.get("owner_faction", ""))
+			)
+	return Color("#625D78")
+
+func _draw_region_legend() -> void:
+	var legend_position := Vector2(map_rect.position.x + 12.0, map_rect.end.y - 56.0)
+	draw_rect(Rect2(legend_position, Vector2(280.0, 46.0)), Color(PANEL, 0.82))
+	draw_rect(Rect2(legend_position, Vector2(280.0, 46.0)), Color(LINE, 0.9), false, 1.0)
+	draw_rect(Rect2(legend_position + Vector2(9.0, 9.0), Vector2(10.0, 10.0)), Color(RED, 0.8))
+	draw_string(ThemeDB.fallback_font, legend_position + Vector2(24.0, 18.0), "ENEMY CONTROL", HORIZONTAL_ALIGNMENT_LEFT, -1.0, 8, RED)
+	draw_rect(Rect2(legend_position + Vector2(136.0, 9.0), Vector2(10.0, 10.0)), Color(ICE, 0.8))
+	draw_string(ThemeDB.fallback_font, legend_position + Vector2(151.0, 18.0), "PLAYER CONTROL", HORIZONTAL_ALIGNMENT_LEFT, -1.0, 8, ICE)
+	draw_circle(legend_position + Vector2(14.0, 34.0), 3.0, RED)
+	draw_string(ThemeDB.fallback_font, legend_position + Vector2(24.0, 37.0), "THREAT", HORIZONTAL_ALIGNMENT_LEFT, -1.0, 7, MUTED)
+	draw_rect(Rect2(legend_position + Vector2(88.0, 31.0), Vector2(7.0, 7.0)), Color(AMBER, 0.8))
+	draw_string(ThemeDB.fallback_font, legend_position + Vector2(100.0, 37.0), "ACTIVE UNITS", HORIZONTAL_ALIGNMENT_LEFT, -1.0, 7, MUTED)
+	draw_rect(Rect2(legend_position + Vector2(192.0, 30.0), Vector2(8.0, 8.0)), Color(MUTED, 0.25), false, 1.0)
+	draw_string(ThemeDB.fallback_font, legend_position + Vector2(205.0, 37.0), "ESTIMATED", HORIZONTAL_ALIGNMENT_LEFT, -1.0, 7, MUTED)
+
+
+func _draw_region_hover_tooltip() -> void:
+	if hovered_region_id.is_empty():
+		return
+	var region := _find_by_id(regions, hovered_region_id)
+	if region.is_empty():
+		return
+	var box_size := Vector2(minf(222.0, maxf(80.0, map_rect.size.x - 8.0)), 76.0)
+	var box_position := hovered_region_screen_position + Vector2(14.0, 14.0)
+	if box_position.x + box_size.x > map_rect.end.x:
+		box_position.x = hovered_region_screen_position.x - box_size.x - 14.0
+	if box_position.y + box_size.y > map_rect.end.y:
+		box_position.y = hovered_region_screen_position.y - box_size.y - 14.0
+	box_position.x = clampf(
+		box_position.x,
+		map_rect.position.x + 4.0,
+		map_rect.end.x - box_size.x - 4.0
+	)
+	box_position.y = clampf(
+		box_position.y,
+		map_rect.position.y + 4.0,
+		map_rect.end.y - box_size.y - 4.0
+	)
+	var box := Rect2(box_position, box_size)
+	var threat_color := _threat_color(str(region.get("threat_level", "LOW")))
+	draw_rect(box, Color(PANEL, 0.96))
+	draw_rect(box, Color(threat_color, 0.72), false, 1.0)
+	draw_string(
+		ThemeDB.fallback_font,
+		box_position + Vector2(10.0, 17.0),
+		str(region.get("name", "UNKNOWN REGION")).to_upper().left(25),
+		HORIZONTAL_ALIGNMENT_LEFT,
+		box_size.x - 18.0,
+		10,
+		TEXT
+	)
+	var estimate_label := " EST." if bool(region.get("threat_is_estimate", true)) else ""
+	draw_string(
+		ThemeDB.fallback_font,
+		box_position + Vector2(10.0, 37.0),
+		"THREAT  %s%s" % [str(region.get("threat_level", "LOW")), estimate_label],
+		HORIZONTAL_ALIGNMENT_LEFT,
+		box_size.x - 18.0,
+		8,
+		threat_color
+	)
+	draw_string(
+		ThemeDB.fallback_font,
+		box_position + Vector2(10.0, 55.0),
+		"ACTIVE SHIPS  %d   //   %s"
+		% [
+			int(region.get("actual_active_ship_count", 0)),
+			str(region.get("alert_state", "NORMAL")).replace("_", " ")
+		],
+		HORIZONTAL_ALIGNMENT_LEFT,
+		box_size.x - 18.0,
+		8,
+		MUTED
+	)
+
 func _draw_label(p: Vector2, label: String, color: Color, selected: bool) -> void:
 	var text_value := label.left(22)
 	var font_size := 11 if selected else 10
@@ -798,17 +1575,31 @@ func _draw_left_panel(s: Vector2) -> void:
 	_draw_small_button(left_toggle_rect, "‹")
 	var layer_y := 130.0
 	layer_rects.clear()
-	var labels := ["Planets", "Waypoints", "Player position", "Route to selection"]
-	var states := [show_planets, show_waypoints, show_player, show_route]
-	var colors := [PURPLE, AMBER, GREEN, MUTED]
-	for i in range(4):
-		var row := Rect2(Vector2(14, layer_y + i * 32), Vector2(190, 27))
+	var labels := [
+		"Planets",
+		"Waypoints",
+		"Player position",
+		"Route to selection",
+		"Threat heatmap",
+		"Military markers"
+	]
+	var states := [
+		show_planets,
+		show_waypoints,
+		show_player,
+		show_route,
+		show_threat_heatmap,
+		show_military_markers
+	]
+	var colors := [PURPLE, AMBER, GREEN, MUTED, RED, ICE]
+	for i in range(labels.size()):
+		var row := Rect2(Vector2(14, layer_y + i * 30), Vector2(190, 27))
 		layer_rects.append(row)
 		draw_rect(row, Color(PANEL_HOVER, 0.55) if states[i] else Color(BG, 0.22))
 		draw_circle(row.position + Vector2(12, 13.5), 3, colors[i] if states[i] else DIM)
 		draw_string(ThemeDB.fallback_font, row.position + Vector2(24, 18), labels[i], HORIZONTAL_ALIGNMENT_LEFT, -1, 10, TEXT if states[i] else MUTED)
 		draw_string(ThemeDB.fallback_font, row.position + Vector2(179, 18), "●" if states[i] else "○", HORIZONTAL_ALIGNMENT_RIGHT, -1, 9, colors[i] if states[i] else DIM)
-	var py := 285.0
+	var py := 330.0
 	draw_line(Vector2(14, py - 15), Vector2(204, py - 15), LINE, 1)
 	draw_string(ThemeDB.fallback_font, Vector2(18, py), "DISCOVERED WORLDS", HORIZONTAL_ALIGNMENT_LEFT, -1, 9, MUTED)
 	planet_rows.clear()
@@ -849,6 +1640,9 @@ func _draw_right_panel(s: Vector2) -> void:
 	draw_line(Vector2(x, 54), Vector2(x, s.y - 30), LINE, 1)
 	right_toggle_rect = Rect2(Vector2(x + 214, 62), Vector2(26, 28))
 	_draw_small_button(right_toggle_rect, "×")
+	if selected_type == "region":
+		_draw_region_information_panel(x)
+		return
 	var kind := "PLANET" if selected_type == "planet" else "WAYPOINT"
 	var accent := _planet_color(str(selected_record.get("class", ""))) if selected_type == "planet" else AMBER
 	draw_string(ThemeDB.fallback_font, Vector2(x + 18, 91), kind, HORIZONTAL_ALIGNMENT_LEFT, -1, 9, accent)
@@ -874,6 +1668,127 @@ func _draw_right_panel(s: Vector2) -> void:
 	else:
 		clear_rect = Rect2(Vector2(x + 16, by), Vector2(218, 30))
 		_draw_action(clear_rect, "CLEAR SELECTION", MUTED)
+
+func _draw_region_information_panel(x: float) -> void:
+	rename_rect = Rect2()
+	delete_rect = Rect2()
+	clear_rect = Rect2()
+	var region_id := str(selected_record.get("region_id", "UNKNOWN"))
+	var region_name := str(selected_record.get("name", "UNKNOWN REGION")).to_upper()
+	var owner := str(selected_record.get("owner_faction", "enemy"))
+	var is_player_controlled := owner == "player"
+	var is_enemy_controlled := owner == "enemy"
+	var accent := ICE if is_player_controlled else RED if is_enemy_controlled else VIOLET
+	var command_status := str(
+		selected_record.get("mothership_status", "NOT_ASSIGNED")
+	).replace("_", " ")
+	var threat_level := str(selected_record.get("threat_level", "LOW"))
+	var threat_suffix := " / ESTIMATE" if bool(
+		selected_record.get("threat_is_estimate", true)
+	) else ""
+	var maximum_health := float(
+		selected_record.get("mothership_maximum_health", -1.0)
+	)
+	var health_status := "UNAVAILABLE"
+	if maximum_health > 0.0:
+		health_status = "%.0f / %.0f" % [
+			float(selected_record.get("mothership_health", 0.0)),
+			maximum_health
+		]
+	var installations: Variant = selected_record.get("installations", [])
+	var installation_count: int = installations.size() if installations is Array else 0
+	var activity: Variant = selected_record.get("military_activity", [])
+	var hotspot_count: int = activity.size() if activity is Array else 0
+	draw_string(ThemeDB.fallback_font, Vector2(x + 18, 91), "REGIONAL COMMAND", HORIZONTAL_ALIGNMENT_LEFT, -1, 9, accent)
+	draw_string(ThemeDB.fallback_font, Vector2(x + 18, 121), region_name.left(26), HORIZONTAL_ALIGNMENT_LEFT, 220, 14, TEXT)
+	draw_line(Vector2(x + 18, 141), Vector2(x + 230, 141), LINE, 1)
+
+	var details: Array[String] = [
+		"ID  " + region_id,
+		"CONTROL  " + _region_control_label(owner),
+		"COMMAND  " + command_status,
+		"REINFORCEMENTS  " + ("ACTIVE" if bool(selected_record.get("reinforcement_enabled", false)) else "DISABLED"),
+		"ALERT  " + str(selected_record.get("alert_state", "NORMAL")).replace("_", " "),
+		"THREAT  %s%s" % [threat_level, threat_suffix],
+		"ACTIVE FIGHTERS  %d" % int(selected_record.get("actual_active_ship_count", 0)),
+		"VIRTUAL GARRISON  EST. %d" % int(selected_record.get("virtual_garrison", 0)),
+		"MILITARY STRENGTH  EST. %d" % int(selected_record.get("military_strength_estimate", 0)),
+		"COMMAND HULL  " + health_status,
+		"STRATEGIC VALUE  %d / 5" % int(selected_record.get("strategic_importance", 0)),
+		"ACTIVITY CELLS  %d" % hotspot_count,
+		"INSTALLATIONS  %d" % installation_count
+	]
+	for index in range(details.size()):
+		var row_y := 162.0 + float(index) * 21.0
+		var row_color := MUTED
+		if index == 1:
+			row_color = accent
+		elif index == 2 and command_status == "DESTROYED":
+			row_color = ICE
+		elif index == 5:
+			row_color = _threat_color(threat_level)
+		draw_string(
+			ThemeDB.fallback_font,
+			Vector2(x + 18, row_y),
+			details[index],
+			HORIZONTAL_ALIGNMENT_LEFT,
+			216.0,
+			8,
+			row_color
+		)
+	var installation_y := 162.0 + float(details.size()) * 21.0 + 12.0
+	if installations is Array and not installations.is_empty():
+		draw_line(
+			Vector2(x + 18, installation_y - 8.0),
+			Vector2(x + 230, installation_y - 8.0),
+			LINE,
+			1
+		)
+		for index in range(mini(3, installations.size())):
+			var installation: Variant = installations[index]
+			if not installation is Dictionary:
+				continue
+			var status := str(
+				installation.get("operational_status", "offline")
+			).to_upper()
+			draw_string(
+				ThemeDB.fallback_font,
+				Vector2(x + 18, installation_y + float(index) * 18.0),
+				"%s  //  %s" % [
+					str(installation.get("display_name", "INSTALLATION")).left(15),
+					status
+				],
+				HORIZONTAL_ALIGNMENT_LEFT,
+				216.0,
+				7,
+				MUTED
+			)
+		installation_y += float(mini(3, installations.size())) * 18.0
+	var status_y := installation_y + 13.0
+	draw_line(Vector2(x + 18, status_y), Vector2(x + 230, status_y), LINE, 1)
+	draw_string(
+		ThemeDB.fallback_font,
+		Vector2(x + 18, status_y + 22.0),
+		"STATUS  " + (
+			"OCCUPIED"
+			if is_player_controlled
+			else "UNDER ENEMY OCCUPATION"
+			if is_enemy_controlled
+			else "HELD BY " + owner.to_upper().replace("_", " ")
+		),
+		HORIZONTAL_ALIGNMENT_LEFT,
+		220.0,
+		8,
+		accent
+	)
+
+
+func _region_control_label(owner: String) -> String:
+	if owner == "player":
+		return "PLAYER CONTROLLED"
+	if owner == "enemy":
+		return "ENEMY CONTROLLED"
+	return owner.to_upper().replace("_", " ") + " CONTROLLED"
 
 func _draw_action(r: Rect2, label: String, color: Color) -> void:
 	draw_rect(r, Color(color, 0.075))
@@ -997,6 +1912,25 @@ func _gui_input(event: InputEvent) -> void:
 		map_center = center_origin - delta / zoom
 		queue_redraw()
 		accept_event()
+	elif event is InputEventMouseMotion:
+		var mm := event as InputEventMouseMotion
+		var region_id := ""
+		if map_rect.has_point(mm.position):
+			var region_manager := get_node_or_null("/root/RegionManager")
+			if (
+				is_instance_valid(region_manager)
+				and region_manager.has_method("get_region_at_world_position")
+			):
+				region_id = str(region_manager.call(
+					"get_region_at_world_position",
+					_screen_to_world(mm.position)
+				))
+		if region_id != hovered_region_id:
+			hovered_region_id = region_id
+			queue_redraw()
+		elif not region_id.is_empty():
+			queue_redraw()
+		hovered_region_screen_position = mm.position
 
 func _handle_left_click(p: Vector2) -> void:
 	var s := get_viewport_rect().size
@@ -1030,6 +1964,8 @@ func _handle_left_click(p: Vector2) -> void:
 				1: show_waypoints = not show_waypoints
 				2: show_player = not show_player
 				3: show_route = not show_route
+				4: show_threat_heatmap = not show_threat_heatmap
+				5: show_military_markers = not show_military_markers
 			queue_redraw()
 			return
 	for i in range(planet_rows.size()):
@@ -1087,6 +2023,21 @@ func _hit_candidates(p: Vector2) -> Array[Dictionary]:
 			var d := _world_to_screen(_record_position(rec)).distance_to(p)
 			if d <= 14:
 				out.append({"kind": "waypoint", "id": str(rec.get("id", "")), "record": rec, "distance": d})
+	var region_manager := get_node_or_null("/root/RegionManager")
+	if is_instance_valid(region_manager) and region_manager.has_method("get_region_at_world_position"):
+		var region_id := str(region_manager.call(
+			"get_region_at_world_position",
+			_screen_to_world(p)
+		))
+		if not region_id.is_empty():
+			var record := _find_by_id(regions, region_id)
+			if not record.is_empty():
+				out.append({
+					"kind": "region",
+					"id": region_id,
+					"record": record,
+					"distance": 1000000.0
+				})
 	# If the ship, a planet and a waypoint overlap at spawn, prioritize the
 	# waypoint so it can still be selected and removed with a mouse click.
 	out.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:

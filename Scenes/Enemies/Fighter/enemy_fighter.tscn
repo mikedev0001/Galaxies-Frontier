@@ -10,6 +10,18 @@ points = PackedVector2Array(0, -42, 60, 0, 50, 20, 25, 40, -25, 40, -50, 20, -60
 [node name="EnemyFighter" type="CharacterBody2D" groups=["enemy_ships"]]
 script = ExtResource("1_ai")
 
+[node name="EngineFlame" type="Polygon2D" parent="."]
+visible = false
+z_index = -1
+polygon = PackedVector2Array(-16, 34, -8, 152, 0, 118, 8, 152, 16, 34)
+color = Color(1, 0.270588, 0.101961, 0.9)
+
+[node name="EngineCore" type="Polygon2D" parent="."]
+visible = false
+z_index = -1
+polygon = PackedVector2Array(-5, 38, 0, 96, 5, 38)
+color = Color(0.533333, 0.917647, 1, 0.95)
+
 [node name="ShipSprite" type="Sprite2D" parent="."]
 position = Vector2(2.325, 0)
 scale = Vector2(0.2, 0.2)

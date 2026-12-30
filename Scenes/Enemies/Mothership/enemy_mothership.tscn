@@ -11,6 +11,34 @@ height = 1890.0
 [node name="EnemyMothership" type="CharacterBody2D" unique_id=1218586395]
 script = ExtResource("1_7yu1i")
 
+[node name="EngineFlameUpper" type="Polygon2D" parent="."]
+visible = false
+z_index = -1
+position = Vector2(875, -270)
+polygon = PackedVector2Array(-24, -34, 104, -22, 230, 0, 104, 22, -24, 34)
+color = Color(1, 0.301961, 0.109804, 0.9)
+
+[node name="EngineFlameLower" type="Polygon2D" parent="."]
+visible = false
+z_index = -1
+position = Vector2(875, 270)
+polygon = PackedVector2Array(-24, -34, 104, -22, 230, 0, 104, 22, -24, 34)
+color = Color(1, 0.301961, 0.109804, 0.9)
+
+[node name="EngineCoreUpper" type="Polygon2D" parent="."]
+visible = false
+z_index = -1
+position = Vector2(875, -270)
+polygon = PackedVector2Array(-20, -12, 130, -7, 205, 0, 130, 7, -20, 12)
+color = Color(0.690196, 0.882353, 1, 0.95)
+
+[node name="EngineCoreLower" type="Polygon2D" parent="."]
+visible = false
+z_index = -1
+position = Vector2(875, 270)
+polygon = PackedVector2Array(-20, -12, 130, -7, 205, 0, 130, 7, -20, 12)
+color = Color(0.690196, 0.882353, 1, 0.95)
+
 [node name="ShipSprite" type="Sprite2D" parent="." unique_id=598064373]
 texture = ExtResource("1_651l2")
 

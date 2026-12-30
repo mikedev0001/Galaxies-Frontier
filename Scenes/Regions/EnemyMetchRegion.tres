@@ -1,0 +1,24 @@
+[gd_resource type="Resource" script_class="RegionDefinition" load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://Scripts/Regions/RegionDefinition.gd" id="1_definition"]
+[ext_resource type="PackedScene" path="res://Scenes/Enemies/Mothership/enemy_mothership.tscn" id="2_mothership"]
+
+[resource]
+script = ExtResource("1_definition")
+region_id = &"enemy_metch"
+region_name = "METCH MILITARY SECTOR"
+faction_id = &"enemy"
+anchor_planet_id = "planet_metch"
+mothership_position_offset = Vector2(1400.0, 900.0)
+territorial_influence = 950.0
+territory_expansion = 12000.0
+corridor_width = 0.0
+boundary_roughness = 2050.0
+territory_seed = 2429
+boundary_offsets = PackedVector2Array()
+mothership_scene = ExtResource("2_mothership")
+escort_size = 7
+reinforcement_enabled = true
+initial_virtual_garrison = 12
+initial_patrol_group_size = 3
+initial_patrol_group_count = 2

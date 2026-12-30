@@ -1,6 +1,8 @@
 
 extends Node2D
 
+signal rocket_launched(world_position: Vector2)
+
 # ============================================================
 # GALACTIC FRONTIER - ROCKET LAUNCHER
 # ============================================================
@@ -210,5 +212,6 @@ func try_launch() -> void:
 	reload_timer = reload_duration
 
 	update_visual_state()
+	rocket_launched.emit(launch_point.global_position)
 
 	print("ROCKET LAUNCHED | REMAINING: ", Economy.rockets)

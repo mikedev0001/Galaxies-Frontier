@@ -14,8 +14,13 @@
 [ext_resource type="Script" uid="uid://difyoko8euj4m" path="res://Scripts/Save/save_game_manager.gd" id="12_save"]
 [ext_resource type="PackedScene" path="res://Scenes/Planets/planet_exodise.tscn" id="13_exodise"]
 [ext_resource type="PackedScene" path="res://Scenes/Planets/planet_metch.tscn" id="14_metch"]
+[ext_resource type="Script" path="res://Scripts/UI/Loading/WorldEntryGate.gd" id="15_entry_gate"]
 
 [node name="WorldEnvironment2D" type="Node2D" unique_id=767172331]
+
+[node name="WorldEntryGate" type="CanvasLayer" parent="." unique_id=1743298150]
+layer = 110
+script = ExtResource("15_entry_gate")
 
 [node name="GalacticAtmosphere" parent="." unique_id=1151260287 instance=ExtResource("11_44gkc")]
 
@@ -65,6 +70,7 @@ scale = Vector2(0.5, 0.5)
 script = ExtResource("10_director")
 enemy_scene = ExtResource("9_enemy")
 player_path = NodePath("../PlayerShip")
+maximum_enemies = 36
 
 [node name="SaveGameManager" type="Node" parent="." unique_id=1433713037]
 script = ExtResource("12_save")
