@@ -27,6 +27,8 @@ class_name RegionDefinition
 @export_group("Command Ship")
 @export var mothership_scene: PackedScene
 @export_range(0, 30, 1) var escort_size: int = 7
+@export_enum("Along orbit path", "Toward mothership", "Away from mothership")
+var escort_facing_mode: int = 0
 @export var reinforcement_enabled: bool = true
 
 @export_group("Garrison")

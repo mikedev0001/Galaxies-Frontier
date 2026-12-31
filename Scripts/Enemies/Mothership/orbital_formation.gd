@@ -3,6 +3,12 @@ extends Node2D
 
 # GALACTIC FRONTIER - MOTHERSHIP ORBITAL DEFENSE
 
+enum FacingMode {
+	ORBIT_TANGENT,
+	TOWARD_MOTHERSHIP,
+	AWAY_FROM_MOTHERSHIP
+}
+
 @export_group("Interceptor Loading")
 @export_dir var interceptions_folder: String = "res://Scenes/Enemies/Interceptors"
 @export_range(1, 30) var ship_count: int = 4
@@ -16,6 +22,7 @@ extends Node2D
 @export var clockwise: bool = false
 
 @export_group("Ship Orientation")
+@export var facing_mode: FacingMode = FacingMode.ORBIT_TANGENT
 # Adjust for interceptor sprites whose nose does not point upward.
 @export var facing_offset_degrees: float = 0.0
 
@@ -168,16 +175,33 @@ func update_orbits() -> void:
 		var travel_direction: Vector2 = (
 			orbital_direction.orthogonal() * (-1.0 if clockwise else 1.0)
 		)
+		var facing_direction := _get_facing_direction(
+			orbital_direction,
+			travel_direction
+		)
 		var local_forward: Vector2 = Vector2.UP
 		var ship_sprite: Sprite2D = ship.get_node_or_null("ShipSprite") as Sprite2D
 		if is_instance_valid(ship_sprite):
 			if ship_sprite.flip_v:
 				local_forward = Vector2.DOWN
 			local_forward = local_forward.rotated(ship_sprite.rotation)
-		ship.rotation = travel_direction.angle() - local_forward.angle()
+		ship.rotation = facing_direction.angle() - local_forward.angle()
 		ship.rotation += deg_to_rad(facing_offset_degrees)
 
 		var engine_flame: Polygon2D = ship.get_node_or_null("EngineFlame") as Polygon2D
 		if is_instance_valid(engine_flame):
 			var pulse: float = 0.8 + 0.2 * sin(_elapsed_time * 15.0 + float(i) * 1.7)
 			engine_flame.scale.y = pulse
+
+
+func _get_facing_direction(
+	orbital_direction: Vector2,
+	travel_direction: Vector2
+) -> Vector2:
+	match facing_mode:
+		FacingMode.TOWARD_MOTHERSHIP:
+			return -orbital_direction
+		FacingMode.AWAY_FROM_MOTHERSHIP:
+			return orbital_direction
+		_:
+			return travel_direction

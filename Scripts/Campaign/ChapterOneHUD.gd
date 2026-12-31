@@ -4,14 +4,21 @@ class_name ChapterOneHUD
 signal return_requested
 
 const PANEL_COLOR := Color("#100D24")
-const BORDER_COLOR := Color("#393067")
+const BORDER_COLOR := Color("#4B3B7A")
 const TEXT_COLOR := Color("#E9E5FF")
 const MUTED_COLOR := Color("#AAA4C8")
 const ICE_COLOR := Color("#55DDF2")
+const PURPLE_COLOR := Color("#9A83FF")
+const SCANLINE_COLOR := Color("#B8A8FF")
 const ALARM_COLOR := Color("#FF304F")
 const AMBER_COLOR := Color("#F2C16F")
 const CENTERED_TEXT_MARGIN: float = 48.0
 const NAVIGATION_EDGE_MARGIN: float = 34.0
+const PANEL_MARGIN: float = 24.0
+const PANEL_GAP: float = 10.0
+const MISSION_PANEL_HEIGHT: float = 132.0
+const RADIO_PANEL_HEIGHT: float = 128.0
+const CRT_SCANLINE_SPACING: float = 4.0
 
 var mission_number: int = 0
 var mission_title: String = ""
@@ -56,7 +63,7 @@ func _ready() -> void:
 	_return_button.add_theme_color_override("font_color", TEXT_COLOR)
 	var normal := StyleBoxFlat.new()
 	normal.bg_color = PANEL_COLOR
-	normal.border_color = ICE_COLOR
+	normal.border_color = PURPLE_COLOR
 	normal.set_border_width_all(1)
 	normal.set_content_margin_all(12.0)
 	var hover := StyleBoxFlat.new()
@@ -303,13 +310,13 @@ func _get_navigation_arrow_geometry(
 
 
 func _draw_mission_panel(font: Font, viewport_size: Vector2) -> void:
-	var panel_width: float = minf(420.0, maxf(viewport_size.x - 48.0, 220.0))
-	var panel_rect := Rect2(Vector2(24.0, 24.0), Vector2(panel_width, 132.0))
+	var panel_rect := _get_mission_panel_rect(viewport_size)
+	var panel_width: float = panel_rect.size.x
 	draw_rect(panel_rect, Color(PANEL_COLOR, 0.93))
 	draw_rect(panel_rect, Color(BORDER_COLOR, 0.9), false, 1.0)
-	draw_rect(Rect2(panel_rect.position, Vector2(3.0, panel_rect.size.y)), ICE_COLOR)
+	draw_rect(Rect2(panel_rect.position, Vector2(3.0, panel_rect.size.y)), PURPLE_COLOR)
 
-	var title_color: Color = ALARM_COLOR if objective_urgent else ICE_COLOR
+	var title_color: Color = ALARM_COLOR if objective_urgent else PURPLE_COLOR
 	draw_string(font, panel_rect.position + Vector2(18.0, 24.0), "CHAPTER ONE  /  MISSION %02d" % mission_number, HORIZONTAL_ALIGNMENT_LEFT, -1.0, 12, title_color)
 	draw_string(font, panel_rect.position + Vector2(18.0, 51.0), mission_title.to_upper(), HORIZONTAL_ALIGNMENT_LEFT, panel_width - 32.0, 19, TEXT_COLOR)
 	draw_line(panel_rect.position + Vector2(18.0, 63.0), panel_rect.position + Vector2(panel_width - 14.0, 63.0), BORDER_COLOR, 1.0)
@@ -321,35 +328,74 @@ func _draw_mission_panel(font: Font, viewport_size: Vector2) -> void:
 	if objective_distance >= 0.0 and is_finite(objective_distance):
 		var distance_label: String = "DISTANCE  %d" % roundi(objective_distance)
 		draw_string(font, panel_rect.position + Vector2(18.0, 116.0), distance_label, HORIZONTAL_ALIGNMENT_LEFT, panel_width - 120.0, 12, MUTED_COLOR)
+	_draw_panel_crt(panel_rect)
+
+
+func _get_mission_panel_rect(viewport_size: Vector2) -> Rect2:
+	var panel_width: float = minf(
+		420.0,
+		maxf(viewport_size.x - PANEL_MARGIN * 2.0, 220.0)
+	)
+	return Rect2(
+		Vector2(viewport_size.x - panel_width - PANEL_MARGIN, PANEL_MARGIN),
+		Vector2(panel_width, MISSION_PANEL_HEIGHT)
+	)
+
+
+func _get_radio_panel_rect(viewport_size: Vector2) -> Rect2:
+	var panel_width: float = minf(
+		420.0,
+		maxf(viewport_size.x - PANEL_MARGIN * 2.0, 220.0)
+	)
+	var top: float = PANEL_MARGIN
+	if mission_number > 0 and not _final_screen:
+		var mission_rect := _get_mission_panel_rect(viewport_size)
+		top = mission_rect.end.y + PANEL_GAP
+	return Rect2(
+		Vector2(viewport_size.x - panel_width - PANEL_MARGIN, top),
+		Vector2(panel_width, RADIO_PANEL_HEIGHT)
+	)
+
+
+func _draw_panel_crt(panel_rect: Rect2) -> void:
+	var y: float = panel_rect.position.y + 2.0
+	while y < panel_rect.end.y:
+		draw_line(
+			Vector2(panel_rect.position.x + 1.0, y),
+			Vector2(panel_rect.end.x - 1.0, y),
+			Color(SCANLINE_COLOR, 0.045),
+			1.0
+		)
+		y += CRT_SCANLINE_SPACING
 
 
 func _draw_timer(font: Font, viewport_size: Vector2) -> void:
 	var timer_color: Color = ALARM_COLOR if timer_seconds <= 20 else AMBER_COLOR
 	var timer_text: String = "%02d:%02d" % [floori(float(timer_seconds) / 60.0), timer_seconds % 60]
-	var rect := Rect2(Vector2(viewport_size.x - 168.0, 26.0), Vector2(142.0, 54.0))
+	var rect := Rect2(Vector2(PANEL_MARGIN, PANEL_MARGIN), Vector2(142.0, 54.0))
 	draw_rect(rect, Color(PANEL_COLOR, 0.9))
 	draw_rect(rect, Color(timer_color, 0.8), false, 1.0)
 	draw_string(font, rect.position + Vector2(12.0, 34.0), timer_text, HORIZONTAL_ALIGNMENT_CENTER, rect.size.x - 24.0, 26, timer_color)
 
 
 func _draw_radio_panel(font: Font, viewport_size: Vector2) -> void:
-	var panel_width: float = minf(560.0, maxf(viewport_size.x - 48.0, 240.0))
-	var panel_height: float = 128.0
-	var panel_rect := Rect2(Vector2(24.0, viewport_size.y - panel_height - 24.0), Vector2(panel_width, panel_height))
+	var panel_rect := _get_radio_panel_rect(viewport_size)
+	var panel_width: float = panel_rect.size.x
 	draw_rect(panel_rect, Color(PANEL_COLOR, 0.95))
 	draw_rect(panel_rect, Color(BORDER_COLOR, 0.95), false, 1.0)
-	draw_rect(Rect2(panel_rect.position, Vector2(3.0, panel_rect.size.y)), ICE_COLOR)
-	var indicator_color: Color = AMBER_COLOR if radio_signal_damaged else ICE_COLOR
+	draw_rect(Rect2(panel_rect.position, Vector2(3.0, panel_rect.size.y)), PURPLE_COLOR)
+	var indicator_color: Color = AMBER_COLOR if radio_signal_damaged else PURPLE_COLOR
 	var blink: float = 0.45 + 0.55 * absf(sin(_pulse_time * 5.5))
 	draw_circle(panel_rect.position + Vector2(20.0, 22.0), 4.0, Color(indicator_color, blink))
 	draw_string(font, panel_rect.position + Vector2(34.0, 26.0), radio_speaker.replace("_", " ").to_upper(), HORIZONTAL_ALIGNMENT_LEFT, panel_width - 50.0, 12, indicator_color)
 	var subtitle_lines: PackedStringArray = _wrap_text(radio_subtitle, maxi(25, floori((panel_width - 34.0) / 9.0)))
 	for line_index: int in range(mini(subtitle_lines.size(), 3)):
 		draw_string(font, panel_rect.position + Vector2(18.0, 58.0 + line_index * 20.0), subtitle_lines[line_index], HORIZONTAL_ALIGNMENT_LEFT, panel_width - 36.0, 15, TEXT_COLOR)
+	_draw_panel_crt(panel_rect)
 
 
 func _draw_status(font: Font, viewport_size: Vector2) -> void:
-	var tint: Color = ALARM_COLOR if _status_urgent else ICE_COLOR
+	var tint: Color = ALARM_COLOR if _status_urgent else PURPLE_COLOR
 	var rect := Rect2(Vector2((viewport_size.x - 520.0) * 0.5, viewport_size.y * 0.76), Vector2(520.0, 46.0))
 	draw_rect(rect, Color(PANEL_COLOR, 0.88 * _status_alpha))
 	draw_rect(rect, Color(tint, 0.75 * _status_alpha), false, 1.0)

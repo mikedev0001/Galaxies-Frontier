@@ -1104,6 +1104,7 @@ func _spawn_mothership(definition: RegionDefinition) -> void:
 		)
 		formation.set("ship_count", mini(definition.escort_size, maxi(escort_budget, 0)))
 		formation.set("orbit_radius", minf(definition.get_radius() * 0.65, 1800.0))
+		formation.set("facing_mode", definition.escort_facing_mode)
 	var desired_position := _get_anchor_position(definition) + definition.mothership_position_offset
 	mothership.global_position = constrain_to_region(region_id, desired_position)
 	mothership.add_to_group(REGIONAL_UNIT_GROUP)

@@ -346,6 +346,12 @@ func _test_territory_geometry(region_manager: Node, regions: Array) -> bool:
 	for planet in get_tree().get_nodes_in_group("planets"):
 		available_planet_ids[str(planet.get("planet_id"))] = true
 	for definition in definitions:
+		if not _require(
+			definition.escort_facing_mode >= 0
+			and definition.escort_facing_mode <= 2,
+			"Region %s has an invalid escort facing mode." % str(definition.region_id)
+		):
+			return false
 		var planet_id := definition.anchor_planet_id
 		if available_planet_ids.has(planet_id):
 			continue
@@ -861,6 +867,11 @@ func _test_crt_overlay(ship: CharacterBody2D) -> bool:
 
 
 func _run_test() -> bool:
+	if not _test_orbital_facing_modes():
+		return false
+	if not _test_campaign_hud_layout():
+		return false
+
 	var player := CharacterBody2D.new()
 	player.add_to_group("player")
 	add_child(player)
@@ -946,6 +957,86 @@ func _run_test() -> bool:
 		return false
 
 	return await _test_planet_hud_visibility()
+
+
+func _test_orbital_facing_modes() -> bool:
+	var formation := Node2D.new()
+	formation.set_script(load(
+		"res://Scripts/Enemies/Mothership/orbital_formation.gd"
+	))
+
+	var radial := Vector2.RIGHT
+	var counterclockwise_tangent := Vector2.DOWN
+	var clockwise_tangent := Vector2.UP
+	var facing_direction: Vector2 = formation.call(
+		"_get_facing_direction",
+		radial,
+		counterclockwise_tangent
+	)
+	var passed := _require(
+		facing_direction.is_equal_approx(counterclockwise_tangent),
+		"Default fighter facing did not follow its orbit direction."
+	)
+
+	formation.set("facing_mode", 1)
+	facing_direction = formation.call(
+		"_get_facing_direction",
+		radial,
+		counterclockwise_tangent
+	)
+	if passed:
+		passed = _require(
+			facing_direction.is_equal_approx(Vector2.LEFT),
+			"Fighter could not be configured to face toward its mothership."
+		)
+
+	formation.set("facing_mode", 2)
+	facing_direction = formation.call(
+		"_get_facing_direction",
+		radial,
+		clockwise_tangent
+	)
+	if passed:
+		passed = _require(
+			facing_direction.is_equal_approx(Vector2.RIGHT),
+			"Fighter could not be configured to face away from its mothership."
+		)
+	formation.free()
+	return passed
+
+
+func _test_campaign_hud_layout() -> bool:
+	var hud_script := load("res://Scripts/Campaign/ChapterOneHUD.gd") as Script
+	if not _require(hud_script != null, "Campaign HUD script could not be loaded."):
+		return false
+
+	var hud := Control.new()
+	hud.set_script(hud_script)
+	hud.set("mission_number", 1)
+	var viewport_size := Vector2(1280.0, 720.0)
+	var mission_rect: Rect2 = hud.call("_get_mission_panel_rect", viewport_size)
+	var radio_rect: Rect2 = hud.call("_get_radio_panel_rect", viewport_size)
+	var passed := _require(
+		mission_rect.position.x > viewport_size.x * 0.5
+		and is_equal_approx(mission_rect.end.x, viewport_size.x - 24.0),
+		"Mission objective panel was not placed in the top-right corner."
+	)
+	if passed:
+		passed = _require(
+			is_equal_approx(radio_rect.position.x, mission_rect.position.x)
+			and is_equal_approx(radio_rect.end.x, mission_rect.end.x)
+			and is_equal_approx(radio_rect.position.y, mission_rect.end.y + 10.0),
+			"Radio voice/subtitle panel was not placed directly below the mission panel."
+		)
+	if passed:
+		hud.set("mission_number", 0)
+		radio_rect = hud.call("_get_radio_panel_rect", viewport_size)
+		passed = _require(
+			is_equal_approx(radio_rect.position.y, 24.0),
+			"Radio panel did not anchor at the top when no mission is active."
+		)
+	hud.free()
+	return passed
 
 
 func _test_planet_hud_visibility() -> bool:
